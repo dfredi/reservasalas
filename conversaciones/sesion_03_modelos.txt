@@ -1,0 +1,156 @@
+
+> Tarea única: crea app/models.py con los modelos Usuario, Sala, Equipamiento,
+  Reserva y HorarioApertura y la tabla de asociación sala_equipamiento,
+  exactamente como en el erDiagram de docs/diagramas.md (tablas, columnas,
+  tipos, longitudes, UK, PK compuesta). Importa db desde app/extensions.py.
+  - Usuario hereda también de UserMixin; métodos establecer_password y
+  comprobar_password con werkzeug.security; propiedad es_admin; is_active
+  devuelve activo (decisión 15).
+  - Reserva tiene dos relaciones con Usuario (titular y cancelada_por) con
+  foreign_keys explícito; estado por defecto "activa"; creada_en por defecto
+  datetime.now (naive, decisión 1).
+  - HorarioApertura.dia_semana: 0 = lunes … 6 = domingo, como date.weekday().
+  - Función cargar_usuario con @login_manager.user_loader.
+  - Ninguna regla de negocio en los modelos (irán en ReservaService).
+  Docstrings en español.
+    No ejecutes comandos ni toques otros archivos.
+
+  Searched for 1 pattern, read 4 files (ctrl+o to expand)
+
+● Write(app\models.py)
+  ⎿  Wrote 186 lines to app\models.py
+      1     """Modelos de datos de ReservaSalas.
+      2
+      3 Reflejan el diagrama entidad-relación de docs/diagramas.md (§2).
+        Los modelos
+      4 solo describen datos y relaciones: las reglas de negocio (RN-01..
+        RN-08) se
+      5 validan en ReservaService, no aquí.
+      6
+      7 Las fechas y horas se guardan naive, en la hora local del equipo
+      8 (docs/diseno.md, §11, decisión 1).
+     … +178 lines (ctrl+o to expand)
+
+● He creado app/models.py, con las cinco tablas del erDiagram más
+  sala_equipamiento. No he ejecutado nada y no he tocado ningún otro archivo.
+  Antes de guardar cambiaste mi propuesta y no sé qué tocaste, así que esta
+  descripción es de lo que yo generé.
+
+  Decisiones mías que conviene revisar:
+  - Longitudes no fijadas en el diseño. El ER deja cuatro sin concretar para
+    models.py. He puesto: password_hash 256 (los hashes scrypt de werkzeug
+    ocupan unos 160 caracteres), rol 10, estado 10 y Equipamiento.nombre 50.
+  - Campos opcionales y valores por defecto.
+    - Opcionales: descripcion, cancelada_en y cancelada_por_id.
+    - hora_apertura y hora_cierre también admiten vacío, para los días con
+      cerrado=True.
+    - Por defecto: activo y activa empiezan en True, cerrado en False y rol en
+      "socio".
+  - Constantes y relaciones.
+    - He añadido las constantes ROL_SOCIO, ROL_ADMIN, ESTADO_ACTIVA y
+      ESTADO_CANCELADA, que no estaban en el diseño.
+    - Relaciones en los dos sentidos: Usuario.reservas / reservas_canceladas,
+      Sala.reservas / equipamientos y Equipamiento.salas.
+    - Dime si alguna de estas cosas sobra o la cambio.
+
+  Las dos relaciones de Reserva con Usuario llevan foreign_keys explícito.
+  cargar_usuario usa db.session.get. No hay ninguna regla RN en los modelos.
+
+  Qué revisar o probar: compara los nombres, longitudes y UK con el erDiagram.
+  Cuando lo tengas, puedes hacer db.create_all() en un contexto de app, para
+  comprobar que no hay errores en las relaciones de Reserva, y probar
+  establecer_password / comprobar_password.
+
+> app/models.py da "IndentationError: unexpected indent" en la línea 1: al
+  revisar el diff añadí por error 4 espacios delante del docstring inicial.
+  Quita solo esos espacios y no cambies nada más.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(app\models.py)
+  ⎿  Added 1 line, removed 1 line
+      1 -    """Modelos de datos de ReservaSalas.                        
+      1 +"""Modelos de datos de ReservaSalas.                            
+      2 
+      3  Reflejan el diagrama entidad-relación de docs/diagramas.md (§2).
+          Los modelos
+      4  solo describen datos y relaciones: las reglas de negocio (RN-01.
+         .RN-08) se
+
+● He quitado los 4 espacios que había delante del docstring en la línea 1 de
+  app/models.py (app/models.py#L1). No he cambiado nada más ni he ejecutado
+  nada.
+
+  Para comprobarlo, vuelve a importar el módulo (por ejemplo, python -c "import
+  app.models" dentro de un contexto de la app). Ya no debería aparecer el
+  IndentationError. Si sale otro error, pásame la salida.
+
+> Tarea única: crea seed.py en la raíz que, dentro de create_app(), avise de
+  que borra la BD, haga db.drop_all() y db.create_all() (decisión 22) y cargue:
+  los 3 usuarios de la decisión 13; los 4 equipamientos y las 5 salas de la
+  decisión 14 (coworking de Quito, equipamientos variados); los 7 horarios de
+  RN-02 (domingo cerrado); y unas 8 reservas activas de Ana y Luis calculadas a
+  partir de la fecha actual (días laborables de las próximas dos semanas) que
+  cumplan RN-01 a RN-08 (como máximo 3 futuras por socio). Al final, imprime un
+  resumen. No ejecutes comandos ni toques otros archivos.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Answered Claude's questions:
+  ⎿  · Las cifras de la petición no encajan: pides unas 8 reservas activas
+     futuras de Ana y Luis, pero RN-06 deja como máximo 3 por socio, así que
+     solo caben 6. ¿Cómo lo resuelvo en seed.py? → 2 activas de Ana, 3 activas
+     de Luis, 2 activas del admin y 1 cancelada de Ana (con cancelada_en y
+     cancelada_por_id de Ana). Así Ana puede crear una reserva más en las
+     pruebas y la cuarta debe fallar por RN-06.
+
+  Read 2 files (ctrl+o to expand)
+
+● Write(seed.py)
+  ⎿  Wrote 261 lines to seed.py
+       1 """Crea la base de datos de ReservaSalas y la carga con datos de
+          ejemplo.
+       2
+       3 ATENCIÓN: borra todas las tablas y las vuelve a crear (decisión
+         22), así que
+       4 se pierden los datos que hubiera.
+       5
+       6 Uso, desde la raíz del proyecto:
+       7     python seed.py
+       8
+     … +253 lines (ctrl+o to expand)
+
+● He creado seed.py en la raíz. No he ejecutado nada y no he tocado ningún otro
+  archivo.
+
+  Qué hace el script:
+  - Muestra un aviso con la URI de la base de datos, hace drop_all() y
+    create_all() (decisión 22) y al final imprime un resumen.
+  - Usuarios: los 3 de la decisión 13.
+  - Salas: 5, con nombres de volcanes de Ecuador y equipamientos variados:
+
+  | Sala       | Aforo | Equipamiento                         |
+  |------------|-------|--------------------------------------|
+  | Cotopaxi   | 2     | Pantalla TV                          |
+  | Pichincha  | 4     | Pizarra, Pantalla TV                 |
+  | Chimborazo | 6     | Pizarra, Videoconferencia            |
+  | Cayambe    | 10    | Proyector, Pizarra, Videoconferencia |
+  | Antisana   | 20    | Los 4                                |
+
+  - Horarios: 7. De lunes a viernes de 08:00 a 20:00, sábado de 09:00 a 14:00 y
+    domingo cerrado, sin horas.
+  - Reservas: 8, repartidas como dijiste:
+    - Ana: 2 activas y 1 cancelada por ella misma, con cancelada_en y
+      cancelada_por_id.
+    - Luis: 3 activas.
+    - Administración: 2 activas.
+  - Las reservas van en los 6 primeros días laborables a partir de pasado
+    mañana. Así siempre quedan a más de 24 h y se pueden cancelar o modificar
+    (RN-07).
+  - Las he elegido a mano para que cumplan RN-01 a RN-08: no hay solapes entre
+    activas, duraciones de 30 min a 4 h, horas en :00 o :30 y aforos respetados.
+
+  Qué revisar o probar: en las reservas de la función _crear_reservas, comprueba
+  los días, horas y salas, sobre todo que no haya dos activas en la misma sala
+  y franja. Después ejecuta python seed.py y pásame la salida. El resumen
+  debería mostrar 3 usuarios, 4 equipamientos, 5 salas, 7 horarios y 8 reservas.
