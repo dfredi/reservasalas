@@ -1,4 +1,4 @@
-
+git add .
 > Tarea única: en app/blueprints/salas.py, sustituye la ruta provisional
   salas.listado por el listado real de salas activas (nombre, aforo,
   equipamiento) con FiltroSalasForm: aforo mínimo y equipamientos con lógica Y
