@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Nueva reserva · {{ sala.nombre }} · ReservaSalas{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('salas.listado') }}">Salas</a></li>
+        <li class="breadcrumb-item">
+            <a href="{{ url_for('salas.detalle', sala_id=sala.id) }}">{{ sala.nombre }}</a>
+        </li>
+        <li class="breadcrumb-item active" aria-current="page">Nueva reserva</li>
+    </ol>
+</nav>
+
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <h1 class="h3 mb-1">Nueva reserva</h1>
+        <p class="text-muted mb-4">
+            Sala <strong>{{ sala.nombre }}</strong> · Aforo: {{ sala.aforo }}
+            {% if sala.aforo == 1 %}persona{% else %}personas{% endif %}
+        </p>
+
+        {# Errores de las reglas de negocio (ReservaService), todos juntos. #}
+        {% if errores %}
+            <div class="alert alert-danger" role="alert">
+                <p class="mb-1"><strong>No se ha podido crear la reserva:</strong></p>
+                <ul class="mb-0">
+                    {% for mensaje in errores %}
+                        <li>{{ mensaje }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+
+        <form method="post" novalidate>
+            {{ form.csrf_token }}
+
+            {% for campo in [form.fecha, form.hora_inicio, form.hora_fin, form.asistentes, form.motivo] %}
+                <div class="mb-3">
+                    {{ campo.label(class="form-label") }}
+                    {% if campo.type == "SelectField" %}
+                        {% set clase = "form-select" %}
+                    {% else %}
+                        {% set clase = "form-control" %}
+                    {% endif %}
+                    {% if campo.errors %}
+                        {{ campo(class=clase ~ " is-invalid") }}
+                        {% for error in campo.errors %}
+                            <div class="invalid-feedback">{{ error }}</div>
+                        {% endfor %}
+                    {% else %}
+                        {{ campo(class=clase) }}
+                    {% endif %}
+                </div>
+            {% endfor %}
+
+            <div class="d-flex gap-2">
+                {{ form.enviar(class="btn btn-primary") }}
+                <a href="{{ url_for('salas.detalle', sala_id=sala.id) }}"
+                   class="btn btn-outline-secondary">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

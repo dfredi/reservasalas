@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Mis reservas · ReservaSalas{% endblock %}
+
+{# Tabla de reservas reutilizada en las tres secciones.
+   con_cancelar: muestra la columna con el botón "Cancelar" (solo Próximas). #}
+{% macro tabla_reservas(reservas, vacio, con_cancelar=false, ahora=none) %}
+    {% if not reservas %}
+        <p class="text-muted">{{ vacio }}</p>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col">Sala</th>
+                        <th scope="col">Fecha</th>
+                        <th scope="col">Horario</th>
+                        <th scope="col">Asistentes</th>
+                        <th scope="col">Motivo</th>
+                        {% if con_cancelar %}<th scope="col"></th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for reserva in reservas %}
+                        <tr>
+                            <td>
+                                <a href="{{ url_for('salas.detalle', sala_id=reserva.sala_id, dia=reserva.inicio.date().isoformat()) }}">
+                                    {{ reserva.sala.nombre }}
+                                </a>
+                            </td>
+                            <td class="text-nowrap">{{ reserva.inicio.strftime("%d/%m/%Y") }}</td>
+                            <td class="text-nowrap">
+                                {{ reserva.inicio.strftime("%H:%M") }}–{{ reserva.fin.strftime("%H:%M") }}
+                                {% if con_cancelar and reserva.inicio <= ahora %}
+                                    <span class="badge text-bg-info">En curso</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ reserva.asistentes }}</td>
+                            <td>{{ reserva.motivo }}</td>
+                            {% if con_cancelar %}
+                                <td class="text-end">
+                                    <form method="post"
+                                          action="{{ url_for('reservas.cancelar', reserva_id=reserva.id) }}"
+                                          onsubmit="return confirm('¿Seguro que quieres cancelar esta reserva?');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancelar</button>
+                                    </form>
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Mis reservas</h1>
+    <a href="{{ url_for('salas.listado') }}" class="btn btn-primary">Nueva reserva</a>
+</div>
+
+<h2 class="h5 mt-4">Próximas <span class="badge text-bg-secondary">{{ proximas | length }}</span></h2>
+{{ tabla_reservas(proximas, "No tienes reservas próximas.", con_cancelar=true, ahora=ahora) }}
+
+<h2 class="h5 mt-4">Pasadas <span class="badge text-bg-secondary">{{ pasadas | length }}</span></h2>
+{{ tabla_reservas(pasadas, "No tienes reservas pasadas.") }}
+
+<h2 class="h5 mt-4">Canceladas <span class="badge text-bg-secondary">{{ canceladas | length }}</span></h2>
+{{ tabla_reservas(canceladas, "No tienes reservas canceladas.") }}
+{% endblock %}

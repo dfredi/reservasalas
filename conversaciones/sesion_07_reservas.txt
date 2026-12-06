@@ -1,0 +1,398 @@
+
+> Tarea única: en app/blueprints/reservas.py, añade la ruta reservas.nueva
+  (/reservas/nueva/<sala_id>, GET/POST) con ReservaForm: al enviar, combina
+  fecha y horas en datetime naive y llama a ReservaService.crear_reserva con
+  current_user. Si lanza ErrorReserva, muestra todos los mensajes en una alerta
+  y conserva lo escrito en el formulario; si va bien, flash de éxito y
+  redirige a reservas.mis_reservas. Crea app/templates/reservas/nueva.html
+  (muestra el nombre y aforo de la sala). En salas/detalle.html, activa el
+  enlace "Reservar esta sala". No ejecutes comandos ni toques otros archivos.
+
+  Searched for 2 patterns, read 6 files (ctrl+o to expand)
+
+● Tengo todo el contexto. Escribo la ruta:
+
+● Write(app\blueprints\reservas.py)
+  ⎿  Added 55 lines, removed 3 lines
+       1  """Blueprint reservas: alta, modificación, cancelación y consul
+          ta de las
+       2  reservas del usuario (RF-04 a RF-07).
+       3 
+       4 -De momento solo contiene la ruta provisional que enlaza base.ht
+         -ml.                                                            
+       4 +De momento contiene el alta de reservas (RF-04) y la ruta provi
+         +sional de                                                      
+       5 +"Mis reservas" que enlaza base.html.                           
+       6  """
+       7 
+       7 -from flask import Blueprint, render_template_string            
+       8 -from flask_login import login_required                         
+       8 +from datetime import datetime                                  
+       9 
+      10 +from flask import (                                            
+      11 +    Blueprint,                                                 
+      12 +    flash,                                                     
+      13 +    redirect,                                                  
+      14 +    render_template,                                           
+      15 +    render_template_string,                                    
+      16 +    url_for,                                                   
+      17 +)                                                              
+      18 +from flask_login import current_user, login_required           
+      19 +                                                               
+      20 +from app.extensions import db                                  
+      21 +from app.forms import ReservaForm                              
+      22 +from app.models import Sala                                    
+      23 +from app.services.reserva_service import ErrorReserva, ReservaS
+         +ervice                                                         
+      24 +                                                               
+      25  bp = Blueprint("reservas", __name__, url_prefix="/reservas")
+      26 
+      27  # Plantilla provisional mientras no exista la pantalla definiti
+          va.
+     ...
+      35  """
+      36 
+      37 
+      38 +@bp.route("/nueva/<int:sala_id>", methods=["GET", "POST"])     
+      39 +@login_required                                                
+      40 +def nueva(sala_id):                                            
+      41 +    """Alta de una reserva en la sala indicada (RF-04).        
+      42 +                                                               
+      43 +    El formulario solo valida el formato. Al enviarlo, se combi
+         +nan la fecha                                                   
+      44 +    y las horas en datetime naive y ReservaService aplica las r
+         +eglas RN.                                                      
+      45 +    Si alguna falla, se muestran todos sus mensajes en una aler
+         +ta y el                                                        
+      46 +    formulario conserva lo escrito; si va bien, se redirige a "
+         +Mis reservas".                                                 
+      47 +    """                                                        
+      48 +    sala = db.get_or_404(Sala, sala_id)                        
+      49 +    form = ReservaForm()                                       
+      50 +    errores = []                                               
+      51 +                                                               
+      52 +    if form.validate_on_submit():                              
+      53 +        inicio = datetime.combine(form.fecha.data, form.hora_in
+         +icio.data)                                                     
+      54 +        fin = datetime.combine(form.fecha.data, form.hora_fin.d
+         +ata)                                                           
+      55 +        try:                                                   
+      56 +            ReservaService().crear_reserva(                    
+      57 +                usuario=current_user,                          
+      58 +                sala=sala,                                     
+      59 +                inicio=inicio,                                 
+      60 +                fin=fin,                                       
+      61 +                asistentes=form.asistentes.data,               
+      62 +                motivo=form.motivo.data,                       
+      63 +            )                                                  
+      64 +        except ErrorReserva as error:                          
+      65 +            errores = error.mensajes                           
+      66 +        else:                                                  
+      67 +            flash("Reserva creada correctamente.", "success")  
+      68 +            return redirect(url_for("reservas.mis_reservas"))  
+      69 +                                                               
+      70 +    return render_template(                                    
+      71 +        "reservas/nueva.html", form=form, sala=sala, errores=er
+         +rores                                                          
+      72 +    )                                                          
+      73 +                                                               
+      74 +                                                               
+      75  @bp.route("/mis-reservas")
+      76  @login_required
+      77  def mis_reservas():
+
+● Write(app\templates\reservas\nueva.html)
+  ⎿  Wrote 66 lines to app\templates\reservas\nueva.html
+       1 {% extends "base.html" %}
+       2
+       3 {% block title %}Nueva reserva · {{ sala.nombre }} · ReservaSala
+         s{% endblock %}
+       4
+       5 {% block content %}
+       6 <nav aria-label="breadcrumb">
+       7     <ol class="breadcrumb">
+       8         <li class="breadcrumb-item"><a href="{{ url_for('salas.l
+         istado') }}">Salas</a></li>
+     … +58 lines (ctrl+o to expand)
+
+● Update(app\templates\salas\detalle.html)
+  ⎿  Removed 2 lines
+      39              </div>
+      40              {% if sala.activa %}
+      41                  <div class="card-footer bg-transparent">
+      42 -                    {# Pendiente: activar cuando exista la ruta
+         - reservas.nueva (paso 7).                                      
+      42                      <a href="{{ url_for('reservas.nueva', sala_
+          id=sala.id) }}"
+      43                         class="btn btn-primary w-100">Reservar e
+          sta sala</a>
+      45 -                    #}                                         
+      44                  </div>
+      45              {% endif %}
+      46          </div>
+
+● He añadido la ruta y la plantilla, y he activado el botón. No he ejecutado
+  nada, así que todavía no está probado.
+
+  - reservas.py (app/blueprints/reservas.py): nueva ruta reservas.nueva en
+    /reservas/nueva/<sala_id> (GET y POST, con @login_required). Si la sala no
+    existe, devuelve 404.
+    - Al enviar, junta la fecha y las horas con datetime.combine (fechas sin
+      zona horaria) y llama a ReservaService().crear_reserva(current_user, ...).
+    - Si da ErrorReserva, pasa todos los mensajes a la plantilla y el formulario
+      conserva lo escrito.
+    - Si va bien, muestra un aviso de éxito y redirige a reservas.mis_reservas.
+    - También he puesto al día el docstring del módulo, que ya no era correcto.
+  - nueva.html (app/templates/reservas/nueva.html): muestra el nombre y el aforo
+    de la sala y una alerta roja con la lista de errores de las reglas de
+    negocio. Los errores de formato salen debajo de cada campo, igual que en el
+    login. Tiene un botón "Cancelar" que vuelve al detalle de la sala.
+  - detalle.html (app/templates/salas/detalle.html): el enlace "Reservar esta
+    sala" ya funciona. Solo aparece si la sala está activa.
+
+  Una decisión que debes revisar: la ruta no bloquea la entrada a una sala
+  desactivada. Si alguien abre la URL a mano, verá el formulario, pero al
+  enviarlo el servicio lo rechaza con "La sala no está disponible" (RN-08). Si
+  prefieres que dé 404 a los socios, como en el detalle, dímelo y lo cambio.
+
+  Resumen: el alta de reservas está hecha en la ruta, la plantilla y el enlace
+  del detalle. Para probarla, entra en el detalle de una sala, pulsa "Reservar
+  esta sala" y prueba:
+  - una reserva válida: debe redirigir con el aviso de éxito;
+  - una con varios errores a la vez (fecha pasada, más asistentes que el aforo,
+    una franja ya ocupada): deben salir todos juntos y el formulario debe
+    conservar los datos;
+  - una con la hora de fin anterior o igual a la de inicio: debe salir solo ese
+    error.
+
+> Tarea única: en app/blueprints/reservas.py, sustituye la ruta provisional
+  reservas.mis_reservas por la real, con tres secciones (decisión 20): Próximas
+  (activas con fin futuro), Pasadas (activas ya terminadas) y Canceladas.
+  Añade la ruta reservas.cancelar (solo POST, con token CSRF) que llama a
+  ReservaService.cancelar_reserva y muestra el mensaje de error o de éxito. Un
+  socio que intente cancelar una reserva ajena recibe 403 o 404. Crea
+  app/templates/reservas/mis_reservas.html con un botón "Cancelar" (formulario
+  POST con confirmación) solo en las próximas. No ejecutes comandos ni toques
+  otros archivos.
+
+  Searched for 2 patterns, read 1 file (ctrl+o to expand)
+
+● Update(app\blueprints\reservas.py)
+  ⎿  Added 55 lines, removed 3 lines
+       75  @bp.route("/mis-reservas")
+       76  @login_required
+       77  def mis_reservas():
+       78 -    """Reservas del usuario actual (provisional)."""          
+       79 -    return render_template_string(                            
+       80 -        PLANTILLA_EN_CONSTRUCCION, titulo="Mis reservas"      
+       78 +    """Reservas del usuario actual en tres secciones (RF-06, d
+          +ecisión 20).                                                  
+       79 +                                                              
+       80 +    - Próximas: activas cuyo fin es futuro (incluye las que es
+          +tán en curso),                                                
+       81 +      de la más cercana a la más lejana.                      
+       82 +    - Pasadas: activas que ya han terminado, de la más recient
+          +e a la más                                                    
+       83 +      antigua.                                                
+       84 +    - Canceladas: de la más reciente a la más antigua.        
+       85 +    """                                                       
+       86 +    reservas = db.session.scalars(                            
+       87 +        db.select(Reserva)                                    
+       88 +        .where(Reserva.usuario_id == current_user.id)         
+       89 +        .options(selectinload(Reserva.sala))                  
+       90 +        .order_by(Reserva.inicio)                             
+       91 +    ).all()                                                   
+       92 +                                                              
+       93 +    ahora = datetime.now()                                    
+       94 +    proximas = [                                              
+       95 +        r for r in reservas if r.estado == ESTADO_ACTIVA and r
+          +.fin > ahora                                                  
+       96 +    ]                                                         
+       97 +    pasadas = [                                               
+       98 +        r for r in reservas if r.estado == ESTADO_ACTIVA and r
+          +.fin <= ahora                                                 
+       99 +    ]                                                         
+      100 +    canceladas = [r for r in reservas if r.estado == ESTADO_CA
+          +NCELADA]                                                      
+      101 +                                                              
+      102 +    return render_template(                                   
+      103 +        "reservas/mis_reservas.html",                         
+      104 +        proximas=proximas,                                    
+      105 +        pasadas=list(reversed(pasadas)),                      
+      106 +        canceladas=list(reversed(canceladas)),                
+      107 +        ahora=ahora,                                          
+      108      )
+      109 +                                                              
+      110 +                                                              
+      111 +@bp.route("/<int:reserva_id>/cancelar", methods=["POST"])     
+      112 +@login_required                                               
+      113 +def cancelar(reserva_id):                                     
+      114 +    """Cancela una reserva (RF-05) y vuelve a "Mis reservas". 
+      115 +                                                              
+      116 +    Solo admite POST; el token CSRF lo comprueba CSRFProtect. 
+          +Si un socio                                                   
+      117 +    intenta cancelar una reserva ajena se devuelve 404, para n
+          +o revelar que                                                 
+      118 +    existe. Las reglas (RN-07, reserva ya cancelada...) las ap
+          +lica                                                          
+      119 +    ReservaService y sus mensajes se muestran como flash.     
+      120 +    """                                                       
+      121 +    reserva = db.get_or_404(Reserva, reserva_id)              
+      122 +    if not current_user.es_admin and reserva.usuario_id != cur
+          +rent_user.id:                                                 
+      123 +        abort(404)                                            
+      124 +                                                              
+      125 +    try:                                                      
+      126 +        ReservaService().cancelar_reserva(reserva, current_use
+          +r)                                                            
+      127 +    except ErrorReserva as error:                             
+      128 +        for mensaje in error.mensajes:                        
+      129 +            flash(mensaje, "danger")                          
+      130 +    else:                                                     
+      131 +        flash("Reserva cancelada correctamente.", "success")  
+      132 +                                                              
+      133 +    return redirect(url_for("reservas.mis_reservas"))         
+
+● Update(app\blueprints\reservas.py)
+  ⎿  Added 5 lines, removed 21 lines
+       1  """Blueprint reservas: alta, modificación, cancelación y consul
+          ta de las
+       2  reservas del usuario (RF-04 a RF-07).
+       3 
+       4 -De momento contiene el alta de reservas (RF-04) y la ruta provi
+         -sional de                                                      
+       5 -"Mis reservas" que enlaza base.html.                           
+       4 +De momento contiene el alta (RF-04), la cancelación (RF-05) y "
+         +Mis                                                            
+       5 +reservas" (RF-06).                                             
+       6  """
+       7 
+       8  from datetime import datetime
+       9 
+      10 -from flask import (                                            
+      11 -    Blueprint,                                                 
+      12 -    flash,                                                     
+      13 -    redirect,                                                  
+      14 -    render_template,                                           
+      15 -    render_template_string,                                    
+      16 -    url_for,                                                   
+      17 -)                                                              
+      10 +from flask import Blueprint, abort, flash, redirect, render_tem
+         +plate, url_for                                                 
+      11  from flask_login import current_user, login_required
+      12 +from sqlalchemy.orm import selectinload                        
+      13 
+      14  from app.extensions import db
+      15  from app.forms import ReservaForm
+      22 -from app.models import Sala                                    
+      16 +from app.models import ESTADO_ACTIVA, ESTADO_CANCELADA, Reserva
+         +, Sala                                                         
+      17  from app.services.reserva_service import ErrorReserva, ReservaS
+          ervice
+      18 
+      19  bp = Blueprint("reservas", __name__, url_prefix="/reservas")
+      20 
+      27 -# Plantilla provisional mientras no exista la pantalla definiti
+         -va.                                                            
+      28 -PLANTILLA_EN_CONSTRUCCION = """                                
+      29 -{% extends "base.html" %}                                      
+      30 -{% block title %}{{ titulo }} · ReservaSalas{% endblock %}     
+      31 -{% block content %}                                            
+      32 -<h1 class="h3">{{ titulo }}</h1>                               
+      33 -<p class="text-muted">En construcción</p>                      
+      34 -{% endblock %}                                                 
+      35 -"""                                                            
+      21 
+      37 -                                                               
+      22  @bp.route("/nueva/<int:sala_id>", methods=["GET", "POST"])
+      23  @login_required
+      24  def nueva(sala_id):
+
+● Write(app\templates\reservas\mis_reservas.html)
+  ⎿  Wrote 72 lines to app\templates\reservas\mis_reservas.html
+       1 {% extends "base.html" %}
+       2
+       3 {% block title %}Mis reservas · ReservaSalas{% endblock %}
+       4
+       5 {# Tabla de reservas reutilizada en las tres secciones.
+       6    con_cancelar: muestra la columna con el botón "Cancelar" (sol
+         o Próximas). #}
+       7 {% macro tabla_reservas(reservas, vacio, con_cancelar=false) %}
+       8     {% if not reservas %}
+       9         <p class="text-muted">{{ vacio }}</p>
+     … +63 lines (ctrl+o to expand)
+
+● Update(app\templates\reservas\mis_reservas.html)
+  ⎿  Added 1 line, removed 1 line
+       4 
+       5  {# Tabla de reservas reutilizada en las tres secciones.
+       6     con_cancelar: muestra la columna con el botón "Cancelar" (so
+          lo Próximas). #}
+       7 -{% macro tabla_reservas(reservas, vacio, con_cancelar=false) %}
+       7 +{% macro tabla_reservas(reservas, vacio, con_cancelar=false, ah
+         +ora=none) %}                                                   
+       8      {% if not reservas %}
+       9          <p class="text-muted">{{ vacio }}</p>
+      10      {% else %}
+
+● Update(app\templates\reservas\mis_reservas.html)
+  ⎿  Added 1 line, removed 1 line
+      62  </div>
+      63 
+      64  <h2 class="h5 mt-4">Próximas <span class="badge text-bg-seconda
+          ry">{{ proximas | length }}</span></h2>
+      65 -{{ tabla_reservas(proximas, "No tienes reservas próximas.", con
+         -_cancelar=true) }}                                             
+      65 +{{ tabla_reservas(proximas, "No tienes reservas próximas.", con
+         +_cancelar=true, ahora=ahora) }}                                
+      66 
+      67  <h2 class="h5 mt-4">Pasadas <span class="badge text-bg-secondar
+          y">{{ pasadas | length }}</span></h2>
+      68  {{ tabla_reservas(pasadas, "No tienes reservas pasadas.") }}
+
+● He sustituido la página provisional de "Mis reservas" por la real y he añadido
+  la ruta para cancelar. No he ejecutado nada, así que todavía no está probado.
+
+  reservas.py (app/blueprints/reservas.py)
+  - mis_reservas: carga en una sola consulta todas las reservas del usuario (con
+    su sala) y las reparte en tres listas:
+    - Próximas: activas con el fin en el futuro, incluidas las que están en
+      curso. Van de la más cercana a la más lejana.
+    - Pasadas: activas que ya han terminado, de la más reciente a la más
+      antigua.
+    - Canceladas: de la más reciente a la más antigua.
+  - cancelar (POST /reservas/<id>/cancelar): solo acepta POST. El token CSRF lo
+    comprueba el CSRFProtect global que ya tenías.
+    - Si un socio intenta cancelar una reserva ajena, recibe 404 antes de llegar
+      al servicio, para no revelar que la reserva existe.
+    - El resto de reglas las aplica ReservaService.cancelar_reserva: sus errores
+      salen como aviso rojo y, si va bien, sale un aviso de éxito. En ambos
+      casos vuelve a "Mis reservas".
+  - He quitado la plantilla provisional y el import de render_template_string,
+    que ya no se usaban.
+
+  mis_reservas.html (app/templates/reservas/mis_reservas.html)
+  - Muestra las tres secciones con un contador cada una y un texto cuando la
+    sección está vacía.
+  - En cada fila aparecen la sala (con enlace a su ocupación de ese día), la
+    fecha, el horario, los asistentes y el motivo.
+  - El botón "Cancelar" solo sale en Próximas: es un formulario POST con el
+    token CSRF y pide confirmación antes de enviar. Las reservas en curso llevan
+    la etiqueta "En curso".
+
+  Decisiones que debes revisar:
+  - El botón "Cancelar" aparece en todas las próximas, aunque falten menos de 24
+    h. En ese caso el servicio rechaza la cancelación con su mensaje de RN-07.
+    Si prefieres ocultar el botón cuando ya no se puede cancelar, dímelo.
+  - El administrador sí puede cancelar reservas de otros por esta ruta, porque
+    así lo permite el servicio (decisión 9). Pero esta página solo muestra sus
+    propias reservas.
+
+  Resumen: "Mis reservas" ya muestra las tres secciones y se puede cancelar
+  desde Próximas. Para probarlo:
+  - Cancela una reserva que empiece dentro de más de 24 h: debe pasar a
+    Canceladas con el aviso de éxito.
+  - Cancela una que empiece dentro de menos de 24 h: debe salir el error de
+    RN-07.
+  - Envía un POST como socio a /reservas/<id>/cancelar con el id de una reserva
+    ajena: debe dar 404.
