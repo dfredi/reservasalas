@@ -1,0 +1,719 @@
+
+> <ide_selection>The user selected the lines 98 to 102 from
+  f:\UNIR\GCDS_IA\Fase4_Desarrollo_Guiado.md:
+  > Vas a ayudarme a desarrollar una aplicación web para una actividad
+  universitaria. Antes de empezar, lee CLAUDE.md y docs/diseno.md. No
+  modifiques ni crees ningún archivo y no ejecutes comandos.
+  > Respóndeme solo con:
+  > 1. Un resumen en 5 viñetas de las reglas de trabajo que debes seguir.
+  > 2. Un resumen en 5 viñetas del alcance funcional del MVP (requisitos con
+  prioridad M).
+  > 3. Una lista de las ambigüedades o datos que falten en el diseño y que
+  necesitarías aclarar antes de generar código (por ejemplo, sobre fechas y
+  horas, usuarios iniciales o validaciones).
+
+  This may or may not be related to the current task.</ide_selection>
+
+> > Vas a ayudarme a desarrollar una aplicación web para una actividad
+  universitaria. Antes de empezar, lee CLAUDE.md y docs/diseno.md. No
+  modifiques ni crees ningún archivo y no ejecutes comandos.
+  > Respóndeme solo con:
+  > 1. Un resumen en 5 viñetas de las reglas de trabajo que debes seguir.
+  > 2. Un resumen en 5 viñetas del alcance funcional del MVP (requisitos con
+  prioridad M).
+  > 3. Una lista de las ambigüedades o datos que falten en el diseño y que
+  necesitarías aclarar antes de generar código (por ejemplo, sobre fechas y
+  horas, usuarios iniciales o validaciones).
+
+  Read 1 file (ctrl+o to expand)
+
+● 1. Reglas de trabajo que debo seguir
+
+  - Una sola petición cada vez. No planifico ni encadeno tareas. En Claude Code
+    se usa siempre el modo Manual, y tú revisas y aceptas o rechazas cada diff.
+  - Solo toco los archivos que me indiques. No ejecuto comandos (pip, flask,
+    git, pytest…): los ejecutas tú y me pasas el resultado.
+  - Pregunto antes de añadir dependencias, borrar código o archivos, cambiar
+    algo que no se ha pedido (como el esquema de la BD) o generar código si hay
+    ambigüedad.
+  - Respeto docs/diseno.md: los RF, las RN, la arquitectura en capas con toda la
+    lógica en ReservaService y el stack Flask + SQLAlchemy + SQLite +
+    Flask-Login + Flask-WTF + Bootstrap. Si creo que algo debería cambiar, lo
+    propongo y espero tu confirmación.
+  - Estilo: PEP 8, nombres en español y snake_case, docstrings y mensajes en
+    español. Cada respuesta termina con un resumen de 2-3 líneas de lo hecho y
+    de lo que debes revisar o probar.
+
+  2. Alcance funcional del MVP (prioridad M)
+
+  - Autenticación (RF-01): iniciar y cerrar sesión con email y contraseña, con
+    los roles socio y admin. El visitante solo ve el login.
+  - Catálogo y disponibilidad (RF-02, RF-03): lista de salas activas con filtros
+    por aforo mínimo y equipamiento, y detalle de una sala con sus franjas
+    ocupadas y libres en el día que elijas.
+  - Reservar con validación (RF-04, RF-05): crear una reserva con sala, fecha,
+    hora de inicio y de fin, asistentes y motivo. Se valida con RN-01 a RN-06 y
+    RN-08, con un mensaje claro por cada regla incumplida.
+  - Gestión del socio (RF-06, RF-07): "Mis reservas" separadas en próximas y
+    pasadas, y cancelación de las propias hasta 24 h antes, con el límite
+    inclusive (RN-07). Cancelar cambia el estado, no borra la reserva.
+  - Administración (RF-08, RF-10): alta, edición y desactivación de salas (una
+    sala con reservas futuras no se borra, se desactiva) y vista de todas las
+    reservas, con filtros por sala y fecha y cancelación sin el límite de RN-07.
+
+  3. Ambigüedades y datos que faltan
+
+  Fechas y horas
+  1. Cómo se guardan las horas: ¿datetimes naive en hora local de Madrid, o con
+     zona horaria (zoneinfo)? En Windows, zoneinfo necesita el paquete tzdata,
+     que sería una dependencia más. ¿Se tiene en cuenta el cambio de hora?
+  2. RN-05, "tramos de 30 min": ¿el inicio tiene que caer en :00 o :30, o basta
+     con que la duración sea múltiplo de 30? Además falta el mensaje para un
+     caso como 09:00–10:15.
+  3. RN-04: ¿se exige algún margen mínimo antes del inicio, o vale cualquier
+     inicio posterior al momento actual?
+  4. RN-02: ¿se tienen en cuenta los festivos? El mensaje del sábado, ¿debe
+     mostrar su propio horario (09:00–14:00)?
+  5. En el formulario: ¿fecha y horas en desplegables limitados a pasos de 30
+     min y al horario de apertura, o campos libres?
+
+  Reglas y validación
+
+  6. RF-05: ¿se muestran todos los errores a la vez o se para en el primero? Si
+     el fin es anterior al inicio, ¿tiene sentido evaluar también la duración y
+     los solapes?
+  7. RN-01: si hay varios solapes, ¿se listan todos o solo el primero? Para las
+     reservas simultáneas, ¿basta con validar dentro de una transacción en
+     SQLite o quieres alguna garantía adicional?
+  8. RN-06: ¿cuenta una reserva que ya ha empezado pero no ha terminado? Al
+     modificar una reserva (RF-11), ¿se excluye ella misma del conteo y de los
+     solapes?
+  9. RN-07 y RF-11: ¿la regla de las 24 h también limita las modificaciones? ¿Se
+     puede cancelar una reserva en curso o ya pasada?
+  10. Administrador: ¿puede crear reservas? Si puede, ¿a su nombre o en nombre
+      de un socio? ¿Qué reglas se le aplican, aparte de quedar exento de RN-06?
+  11. Sala desactivada (RF-08 y RN-08): ¿qué pasa con sus reservas futuras: se
+      cancelan solas, se mantienen o se impide desactivarla? Una sala sin
+      reservas, ¿se puede borrar físicamente? ¿Se puede reactivar?
+  12. Al cancelar: ¿hay que guardar quién cancela (socio o admin)? El modelo
+      actual no lo recoge.
+
+  Usuarios y datos iniciales
+
+  13. Credenciales del seed: nombres, emails y contraseñas del admin y de los 2
+      socios.
+  14. Salas y equipamiento de ejemplo: cuántos y cuáles. ¿El seed debe generar
+      las 10 salas y 500 reservas de RNF-09 o algo más pequeño?
+  15. Altas de socios: si RF-12 es C, ¿solo existen los socios del seed, o el
+      admin debe poder darlos de alta? ¿Qué implica Usuario.activo = False? ¿Se
+      bloquea el login?
+  16. HorarioApertura: ¿la cargará el seed con los valores de RN-02?
+
+  Validaciones de campos y pantallas
+
+  17. Límites de los campos: longitud de nombre, motivo (¿obligatorio?) y
+      descripción, aforo máximo de una sala, política mínima de contraseña y
+      validación del formato del email (esta última podría requerir el paquete
+      email-validator).
+  18. Filtro de equipamiento (RF-02): si se marcan varios, ¿la sala debe tener
+      todos (Y) o basta con alguno (O)?
+  19. RF-03: ¿la ocupación se muestra en una rejilla de 30 min? ¿Un socio ve
+      quién ha reservado y el motivo de las reservas ajenas (privacidad)?
+  20. RF-06: ¿dónde aparecen las reservas canceladas: en pasadas, en una sección
+      aparte o en ninguna?
+  21. RF-10: ¿el filtro por fecha es de un solo día o de un rango?
+
+  Configuración técnica
+
+  22. Creación de la BD: ¿db.create_all() o Flask-Migrate (otra dependencia)?
+      ¿El fichero SQLite va en instance/? ¿La SECRET_KEY se lee de una variable
+      de entorno o va fija para desarrollo?
+  23. Diagramas: ¿en qué formato los quieres (Mermaid, PlantUML…) y en qué
+      archivo de docs/?
+
+  ---
+  Resumen: he leído CLAUDE.md y docs/diseno.md sin crear, modificar ni ejecutar
+  nada. Revisa la lista de ambigüedades y contesta al menos las de fechas y
+  horas (1–5), validación (6–12) y seed (13–16) antes del primer prompt de
+  código.
+
+> /autocompact auto all
+  ⎿  Autocompact is on auto, near 400k, for your 1M models
+
+> <ide_opened_file>The user opened the file
+  f:\UNIR\GCDS_IA\reservasalas\docs\registro_prompts.md in the IDE. This may or
+  may not be related to the current task.</ide_opened_file>
+
+> > Gracias por la lista de ambigüedades. Estas son mis decisiones. **Tarea
+  única:** añade al final de `docs/diseno.md` una sección "## 11. Decisiones
+  tras la revisión de ambigüedades" con estas decisiones numeradas (puedes
+  redactarlas mejor, pero sin cambiar su contenido), y actualiza solo las filas
+  afectadas que indico al final. **No modifiques ningún otro archivo, no
+  generes código y no ejecutes comandos.**
+  >
+  > **Fechas y horas**
+  > 1. Fechas y horas *naive* en hora local de Madrid, sin `zoneinfo` ni
+  `tzdata`. El cambio de hora no se trata: el coworking solo abre de día. Se
+  documenta como limitación.
+  > 2. Inicio y fin deben caer en :00 o :30 (así la duración siempre es
+  múltiplo de 30). Mensaje para 09:00–10:15: "Las horas deben ser en punto o y
+  media".
+  > 3. Vale cualquier inicio posterior al momento actual, sin margen mínimo.
+  > 4. Los festivos no se contemplan (fuera de alcance). El mensaje de RN-02
+  muestra el horario del día concreto (sábado: 09:00–14:00).
+  > 5. Formulario: campo de fecha y desplegables de hora en pasos de 30 min
+  (08:00–20:00). El servidor vuelve a validar todo siempre.
+  >
+  > **Reglas y validación**
+  > 6. Se muestran todos los errores a la vez. Excepción: si hay errores de
+  formato o el fin no es posterior al inicio, se muestra solo ese error y no se
+  evalúan duración ni solapes.
+  > 7. RN-01: se muestra la primera reserva con la que solapa (sus horas).
+  Validar e insertar en la misma transacción es suficiente para este prototipo;
+  la concurrencia real se documenta como limitación.
+  > 8. RN-06 cuenta las reservas activas cuyo fin es posterior a ahora (incluye
+  las que están en curso). Al modificar una reserva, se excluye ella misma del
+  conteo y de los solapes.
+  > 9. La regla de 24 h (RN-07) también limita las modificaciones del socio. El
+  socio no puede cancelar reservas en curso ni pasadas. El admin puede
+  cancelar cualquier reserva activa que no haya terminado.
+  > 10. El admin puede crear reservas solo a su nombre, con todas las reglas
+  excepto RN-06. No reserva en nombre de socios.
+  > 11. Las salas no se borran nunca físicamente: solo se desactivan y se
+  reactivan. Al desactivar, sus reservas futuras se mantienen (el admin puede
+  cancelarlas desde RF-10) y RN-08 impide crear nuevas.
+  > 12. Al cancelar se guarda quién cancela: nuevo campo `cancelada_por_id` (FK
+  a Usuario) en Reserva.
+  >
+  > **Usuarios y datos iniciales**
+  > 13. Seed: admin "Administración" `admin@coworking.test` / `Admin123!`;
+  socios "Ana López" `ana@coworking.test` y "Luis Pérez" `luis@coworking.test`,
+  ambos con `Socio123!`. Son credenciales de prueba y se documentarán en el
+  README.
+  > 14. Seed pequeño: 5 salas (aforos 2, 4, 6, 10 y 20), 4 equipamientos
+  (Proyector, Pizarra, Videoconferencia, Pantalla TV) y unas 8 reservas de
+  ejemplo en días futuros. RNF-09 pasa a: "respuesta < 1 s con los datos de
+  ejemplo".
+  > 15. Solo existen los usuarios del seed (RF-12 sigue en prioridad C).
+  `activo = False` bloquea el inicio de sesión con el mensaje "Cuenta
+  desactivada".
+  > 16. El seed carga HorarioApertura con los valores de RN-02.
+  >
+  > **Campos y pantallas**
+  > 17. Nombre de usuario 2–80 caracteres; email ≤ 120 caracteres con
+  validación de formato básica, sin el paquete `email-validator`; contraseña de
+  mínimo 8 caracteres; nombre de sala 2–60 y único; aforo 1–50; descripción
+  opcional ≤ 500; motivo obligatorio 3–200.
+  > 18. Filtro de equipamiento: la sala debe tener todos los marcados (Y).
+  > 19. RF-03: rejilla de franjas de 30 min del día elegido con Libre/Ocupado.
+  El socio no ve quién reservó ni el motivo de las reservas ajenas
+  (privacidad); las suyas aparecen como "Tu reserva". El admin lo ve todo.
+  > 20. "Mis reservas" tiene tres secciones: Próximas, Pasadas y Canceladas.
+  > 21. RF-10: filtro por un solo día y, opcionalmente, por sala.
+  >
+  > **Configuración técnica**
+  > 22. `db.create_all()` desde el script de seed, sin Flask-Migrate. SQLite en
+  `instance/reservasalas.db`. `SECRET_KEY` leída de una variable de entorno,
+  con un valor por defecto solo para desarrollo (documentado).
+  > 23. Diagramas en Mermaid, en `docs/diagramas.md`.
+  >
+  > **Filas a actualizar en el diseño:** la tabla del modelo de datos (Reserva:
+  añadir `cancelada_por_id`), RN-05 (decisión 2), RF-08 (decisión 11) y RNF-09
+  (decisión 14).
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+      58  | RF-05 | Validar cada reserva nueva o modificada con las regla
+          s RN-01 a RN-06 y RN-08, mostrando un mensaje claro por cada re
+          gla incumplida | Sistema | M |
+      59  | RF-06 | Ver "Mis reservas", separadas en próximas y pasadas |
+           Socio | M |
+      60  | RF-07 | Cancelar una reserva propia respetando RN-07 | Socio
+          | M |
+      61 -| RF-08 | Alta, edición y desactivación de salas (nombre, aforo
+         -, descripción, equipamiento). Una sala con reservas futuras no 
+         -se borra: se desactiva | Admin | M |                           
+      61 +| RF-08 | Alta, edición, desactivación y reactivación de salas 
+         +(nombre, aforo, descripción, equipamiento). Las salas nunca se 
+         +borran físicamente. Al desactivar una sala, sus reservas futura
+         +s se mantienen (el admin puede cancelarlas desde RF-10) y RN-08
+         + impide crear nuevas (ver §11, decisión 11) | Admin | M |      
+      62  | RF-09 | Alta y edición del catálogo de equipamiento (proyecto
+          r, pizarra, videoconferencia…) | Admin | S |
+      63  | RF-10 | Ver todas las reservas, filtrar por sala y fecha, y c
+          ancelar cualquiera (sin el límite de RN-07) | Admin | M |
+      64  | RF-11 | Modificar una reserva propia futura (fecha, horas, as
+          istentes), revalidando las reglas | Socio | S |
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+      75  | **RN-02** | La reserva debe estar íntegramente dentro del hor
+          ario de apertura: L–V de 08:00 a 20:00, S de 09:00 a 14:00, D c
+          errado | Martes 18:00–20:00 ✅ | Martes 19:00–20:30 ❌ "Fuera d
+          el horario de apertura (08:00–20:00)"; domingo ❌ "El coworking
+           está cerrado ese día" |
+      76  | **RN-03** | 1 ≤ asistentes ≤ aforo de la sala | Sala de aforo
+           6 y 6 asistentes ✅ | 7 asistentes ❌ "Supera el aforo máximo
+          (6)"; 0 ❌ "Debe haber al menos 1 asistente" |
+      77  | **RN-04** | No se puede reservar en el pasado. El inicio debe
+           ser posterior al momento actual | Hoy a las 16:00, siendo las
+          15:00 ✅ | Hoy a las 14:00, siendo las 15:00 ❌ "No se puede re
+          servar en el pasado" |
+      78 -| **RN-05** | Duración entre 30 min y 4 h, en tramos de 30 min,
+         - y fin posterior al inicio | 09:00–10:30 ✅ | 09:00–09:15 ❌ "D
+         -uración mínima 30 min"; 09:00–14:00 ❌ "Duración máxima 4 h"; 1
+         -0:00–09:00 ❌ "La hora de fin debe ser posterior a la de inicio
+         -" |                                                            
+      78 +| **RN-05** | Duración entre 30 min y 4 h y fin posterior al in
+         +icio. La hora de inicio y la de fin deben caer en :00 o :30, as
+         +í que la duración siempre es múltiplo de 30 min (ver §11, decis
+         +ión 2) | 09:00–10:30 ✅ | 09:00–10:15 ❌ "Las horas deben ser e
+         +n punto o y media"; 09:00–14:00 ❌ "Duración máxima 4 h"; 10:00
+         +–09:00 ❌ "La hora de fin debe ser posterior a la de inicio" | 
+      79  | **RN-06** | Un socio tiene como máximo **3 reservas activas f
+          uturas** (el administrador no tiene límite) | 3.ª reserva ✅ |
+          4.ª reserva ❌ "Has alcanzado el máximo de 3 reservas activas"
+          |
+      80  | **RN-07** | Un socio puede cancelar hasta **24 h antes del in
+          icio, inclusive** (exactamente 24 h sí se permite). La reserva
+          cancelada no se borra: pasa a estado `cancelada` | Inicio el lu
+          nes a las 10:00; cancela el domingo a las 10:00 ✅ | Cancela el
+           domingo a las 10:01 ❌ "Solo se puede cancelar con 24 h de ant
+          elación" |
+      81  | **RN-08** | No se puede reservar una sala desactivada | — |
+          ❌ "La sala no está disponible" |
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+       96  | RNF-06 | Usabilidad | Interfaz responsive (escritorio y móvi
+           l), en español, con mensajes de error junto al campo o regla q
+           ue falla |
+       97  | RNF-07 | Mantenibilidad | Arquitectura en capas; la lógica d
+           e negocio en una clase de servicio independiente de Flask; PEP
+            8 y docstrings |
+       98  | RNF-08 | Testabilidad | Las reglas RN-xx se pueden probar si
+           n servidor web, para la Actividad 2 [Act2] |
+       99 -| RNF-09 | Rendimiento | Las pantallas responden en menos de 1
+          - s con unos datos de ejemplo de 10 salas y 500 reservas (objet
+          -ivo modesto, propio de un prototipo) |                        
+       99 +| RNF-09 | Rendimiento | Las pantallas responden en menos de 1
+          + s con los datos de ejemplo del seed (ver §11, decisión 14) | 
+      100  | RNF-10 | Fechas y horas | Se trabaja en hora local del cowor
+           king (Europe/Madrid) de forma coherente en toda la app, sin me
+           zclar horas con y sin zona horaria |
+      101 
+      102  ---
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+      127  | **Usuario** | id, nombre, email (único), password_hash, rol
+           (`socio`/`admin`), activo | 1 Usuario — N Reservas |
+      128  | **Sala** | id, nombre (único), aforo (>0), descripcion, acti
+           va | 1 Sala — N Reservas; N Salas — M Equipamientos |
+      129  | **Equipamiento** | id, nombre (único) | N — M con Sala (tabl
+           a `sala_equipamiento`) |
+      130 -| **Reserva** | id, usuario_id, sala_id, inicio (fecha y hora)
+          -, fin (fecha y hora), asistentes, motivo, estado (`activa`/`ca
+          -ncelada`), creada_en, cancelada_en | N — 1 Usuario; N — 1 Sala
+          - |                                                            
+      130 +| **Reserva** | id, usuario_id, sala_id, inicio (fecha y hora)
+          +, fin (fecha y hora), asistentes, motivo, estado (`activa`/`ca
+          +ncelada`), creada_en, cancelada_en, cancelada_por_id (FK a Usu
+          +ario, vacío mientras esté activa) | N — 1 Usuario (titular); N
+          + — 1 Usuario (quien cancela, opcional); N — 1 Sala |          
+      131  | **HorarioApertura** | id, dia_semana (0–6), hora_apertura, h
+           ora_cierre, cerrado | Consultada por el servicio (RN-02) |
+      132  | **ReservaService** *(clase de lógica, no tabla)* | — | Usa R
+           eserva, Sala, Usuario, HorarioApertura |
+      133 
+
+● Update(docs\diseno.md)
+  ⎿  Added 53 lines
+      256  ---
+      257 
+      258  **Siguiente paso:** cuando valides este diseño (o me digas qué
+            cambiar), empezamos la **Fase 4, paso 0: preparación del ento
+           rno**. Te daré el primer prompt exacto, qué debe devolver la I
+           A, qué revisar, qué captura guardar y qué evidencia conservar.
+      259 +                                                              
+      260 +---                                                           
+      261 +                                                              
+      262 +## 11. Decisiones tras la revisión de ambigüedades            
+      263 +                                                              
+      264 +Decisiones del alumno, del 6 de diciembre de 2026, sobre las a
+          +mbigüedades que detectó el asistente al leer este diseño. Si c
+          +ontradicen algo de las secciones anteriores, **prevalecen esta
+          +s decisiones**.                                               
+      265 +                                                              
+      266 +### Fechas y horas                                            
+      267 +1. **Zona horaria:** las fechas y horas se guardan *naive*, en
+          + hora local de Madrid, sin `zoneinfo` ni `tzdata`. El cambio d
+          +e hora no se trata porque el coworking solo abre de día. *Limi
+          +tación documentada.*                                          
+      268 +2. **Horas en punto o y media:** el inicio y el fin deben caer
+          + en :00 o :30, así que la duración es siempre múltiplo de 30 m
+          +in. Para 09:00–10:15 el mensaje es: "Las horas deben ser en pu
+          +nto o y media".                                               
+      269 +3. **Sin margen mínimo (RN-04):** vale cualquier inicio poster
+          +ior al momento actual.                                        
+      270 +4. **Festivos y mensaje de RN-02:** los festivos no se contemp
+          +lan (fuera de alcance). El mensaje de RN-02 muestra el horario
+          + del día concreto (por ejemplo, el sábado: "09:00–14:00").    
+      271 +5. **Formulario de reserva:** campo de fecha y desplegables de
+          + hora en pasos de 30 min, de 08:00 a 20:00. El servidor vuelve
+          + a validar siempre todas las reglas.                          
+      272 +                                                              
+      273 +### Reglas y validación                                       
+      274 +6. **Cómo se muestran los errores:** todos a la vez. Excepción
+          +: si hay errores de formato o el fin no es posterior al inicio
+          +, se muestra solo ese error y no se evalúan la duración ni los
+          + solapes.                                                     
+      275 +7. **RN-01, solapes y concurrencia:** se muestra la primera re
+          +serva con la que solapa, con sus horas. Validar e insertar en 
+          +la misma transacción basta para este prototipo. La concurrenci
+          +a real queda como *limitación documentada*.                   
+      276 +8. **RN-06, conteo:** cuentan las reservas activas cuyo fin es
+          + posterior al momento actual, incluidas las que están en curso
+          +. Al modificar una reserva, esta se excluye del conteo y de la
+          + comprobación de solapes.                                     
+      277 +9. **RN-07, alcance:** la regla de las 24 h también limita las
+          + modificaciones del socio. El socio no puede cancelar reservas
+          + en curso ni pasadas. El admin puede cancelar cualquier reserv
+          +a activa que no haya terminado.                               
+      278 +10. **Reservas del admin:** el admin solo puede crear reservas
+          + a su nombre, nunca en nombre de un socio, y se le aplican tod
+          +as las reglas excepto RN-06.                                  
+      279 +11. **Desactivar salas:** las salas nunca se borran físicament
+          +e: solo se desactivan y se reactivan. Al desactivar una sala, 
+          +sus reservas futuras se mantienen (el admin puede cancelarlas 
+          +desde RF-10) y RN-08 impide crear nuevas.                     
+      280 +12. **Quién cancela:** se añade a Reserva el campo `cancelada_
+          +por_id` (FK a Usuario), que guarda quién canceló la reserva.  
+      281 +                                                              
+      282 +### Usuarios y datos iniciales                                
+      283 +13. **Usuarios del seed** (credenciales de prueba, que se docu
+          +mentarán en el README):                                       
+      284 +    - Admin: "Administración", `admin@coworking.test` / `Admin
+          +123!`                                                         
+      285 +    - Socia: "Ana López", `ana@coworking.test` / `Socio123!`  
+      286 +    - Socio: "Luis Pérez", `luis@coworking.test` / `Socio123!`
+      287 +14. **Datos de ejemplo pequeños:** 5 salas (aforos 2, 4, 6, 10
+          + y 20), 4 equipamientos (Proyector, Pizarra, Videoconferencia,
+          + Pantalla TV) y unas 8 reservas de ejemplo en días futuros. RN
+          +F-09 pasa a: "respuesta en menos de 1 s con los datos de ejemp
+          +lo".                                                          
+      288 +15. **Usuarios:** solo existen los del seed (RF-12 sigue en pr
+          +ioridad C). Con `activo = False` no se puede iniciar sesión y 
+          +se muestra "Cuenta desactivada".                              
+      289 +16. **Horario:** el seed carga HorarioApertura con los valores
+          + de RN-02.                                                    
+      290 +                                                              
+      291 +### Campos y pantallas                                        
+      292 +17. **Validación de campos:**                                 
+      293 +                                                              
+      294 +    | Campo | Regla |                                         
+      295 +    |---|---|                                                 
+      296 +    | Nombre de usuario | 2–80 caracteres |                   
+      297 +    | Email | ≤ 120 caracteres, validación de formato básica (
+          +sin el paquete `email-validator`) |                           
+      298 +    | Contraseña | Mínimo 8 caracteres |                      
+      299 +    | Nombre de sala | 2–60 caracteres, único |               
+      300 +    | Aforo | 1–50 |                                          
+      301 +    | Descripción de sala | Opcional, ≤ 500 caracteres |      
+      302 +    | Motivo de la reserva | Obligatorio, 3–200 caracteres |  
+      303 +                                                              
+      304 +18. **Filtro de equipamiento (RF-02):** la sala debe tener tod
+          +os los equipamientos marcados (Y).                            
+      305 +19. **Ocupación (RF-03):** rejilla con las franjas de 30 min d
+          +el día elegido, marcadas como Libre u Ocupado. Por privacidad,
+          + el socio no ve quién hizo las reservas ajenas ni su motivo, y
+          + las suyas aparecen como "Tu reserva". El admin lo ve todo.   
+      306 +20. **"Mis reservas" (RF-06):** tres secciones: Próximas, Pasa
+          +das y Canceladas.                                             
+      307 +21. **Filtros del admin (RF-10):** por un solo día y, opcional
+          +mente, por sala.                                              
+      308 +                                                              
+      309 +### Configuración técnica                                     
+      310 +22. **BD y configuración:** las tablas se crean con `db.create
+          +_all()` desde el script de seed, sin Flask-Migrate. La BD SQLi
+          +te está en `instance/reservasalas.db`. `SECRET_KEY` se lee de 
+          +una variable de entorno, con un valor por defecto solo para de
+          +sarrollo (documentado).                                       
+      311 +23. **Diagramas:** en Mermaid, en `docs/diagramas.md`.        
+
+● He añadido la sección 11 al final de docs/diseno.md y he actualizado las
+  cuatro filas que indicaste. No he tocado ningún otro archivo ni he ejecutado
+  nada.
+
+  Filas actualizadas:
+  - Reserva, en la tabla del modelo de datos: tiene el nuevo campo
+    cancelada_por_id (FK a Usuario, vacío mientras la reserva esté activa). En
+    sus relaciones ahora aparecen dos con Usuario: el titular y quien cancela.
+  - RN-05: ahora exige que el inicio y el fin caigan en :00 o :30, y el ejemplo
+    rechazado es 09:00–10:15 con su mensaje.
+    - Revisa esto: he quitado el ejemplo "09:00–09:15 → Duración mínima 30 min".
+      Con horas en :00 o :30, el único caso por debajo de 30 min es inicio
+      igual a fin, y ese ya lo rechaza "La hora de fin debe ser posterior a la
+      de inicio".
+  - RF-08: añade la reactivación, deja claro que las salas nunca se borran y
+    dice qué pasa con las reservas futuras al desactivar una sala.
+  - RNF-09: ahora dice "en menos de 1 s con los datos de ejemplo del seed" y
+    remite a la decisión 14.
+
+  Sección 11: recoge las 23 decisiones, agrupadas como en tu mensaje. Al
+  principio indica que, si algo contradice al resto del diseño, mandan estas
+  decisiones. Las reglas de los campos (decisión 17) van en una tabla para que
+  se lean mejor.
+
+  Filas que siguen sin cambios porque no las pediste, aunque ahora se quedan
+  cortas:
+  - La fila de RN-07 no menciona que la regla de las 24 h también limita las
+    modificaciones (decisión 9).
+  - La relación de la fila Usuario no refleja la nueva FK de quién cancela.
+
+  La sección 11 lo cubre todo; dime si quieres que actualice también esas filas.
+
+  ---
+  Resumen: he editado solo docs/diseno.md: la sección 11 nueva y las filas de
+  Reserva, RN-05, RF-08 y RNF-09. Revisa en el diff que la redacción no cambia
+  el sentido de ninguna decisión y que te parece bien quitar el ejemplo de
+  09:00–09:15 de RN-05.
+
+> Corrección: el coworking ficticio no está en Madrid sino en Quito (Ecuador).
+  Tarea única: en docs/diseno.md, sustituye la decisión 1 de la sección 11 por:
+  "El coworking ficticio está en Quito (Ecuador). Fechas y horas naive en la
+  hora local del equipo donde se ejecuta, sin zoneinfo ni tzdata. Ecuador no
+  tiene cambio de hora, así que no hay que tratarlo. Si la app se ejecuta en
+  otro país, se usa la hora local de ese equipo; se documenta como limitación."
+  Actualiza también la fila RNF-10 para que diga hora local de Quito en lugar
+  de Europe/Madrid, y cualquier otra mención a Madrid. No modifiques nada más
+  ni ejecutes comandos.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+       97  | RNF-07 | Mantenibilidad | Arquitectura en capas; la lógica d
+           e negocio en una clase de servicio independiente de Flask; PEP
+            8 y docstrings |
+       98  | RNF-08 | Testabilidad | Las reglas RN-xx se pueden probar si
+           n servidor web, para la Actividad 2 [Act2] |
+       99  | RNF-09 | Rendimiento | Las pantallas responden en menos de 1
+            s con los datos de ejemplo del seed (ver §11, decisión 14) |
+      100 -| RNF-10 | Fechas y horas | Se trabaja en hora local del cowor
+          -king (Europe/Madrid) de forma coherente en toda la app, sin me
+          -zclar horas con y sin zona horaria |                          
+      100 +| RNF-10 | Fechas y horas | Se trabaja en hora local del cowor
+          +king (Quito, Ecuador) de forma coherente en toda la app, sin m
+          +ezclar horas con y sin zona horaria |                         
+      101 
+      102  ---
+      103 
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+      264  Decisiones del alumno, del 6 de diciembre de 2026, sobre las a
+           mbigüedades que detectó el asistente al leer este diseño. Si c
+           ontradicen algo de las secciones anteriores, **prevalecen esta
+           s decisiones**.
+      265 
+      266  ### Fechas y horas
+      267 -1. **Zona horaria:** las fechas y horas se guardan *naive*, en
+          - hora local de Madrid, sin `zoneinfo` ni `tzdata`. El cambio d
+          -e hora no se trata porque el coworking solo abre de día. *Limi
+          -tación documentada.*                                          
+      267 +1. **Zona horaria:** el coworking ficticio está en Quito (Ecua
+          +dor). Las fechas y horas se guardan *naive*, en la hora local 
+          +del equipo donde se ejecuta la app, sin `zoneinfo` ni `tzdata`
+          +. Ecuador no tiene cambio de hora, así que no hay que tratarlo
+          +. Si la app se ejecuta en otro país, se usa la hora local de e
+          +se equipo. *Limitación documentada.*                          
+      268  2. **Horas en punto o y media:** el inicio y el fin deben caer
+            en :00 o :30, así que la duración es siempre múltiplo de 30 m
+           in. Para 09:00–10:15 el mensaje es: "Las horas deben ser en pu
+           nto o y media".
+      269  3. **Sin margen mínimo (RN-04):** vale cualquier inicio poster
+           ior al momento actual.
+      270  4. **Festivos y mensaje de RN-02:** los festivos no se contemp
+           lan (fuera de alcance). El mensaje de RN-02 muestra el horario
+            del día concreto (por ejemplo, el sábado: "09:00–14:00").
+
+● He cambiado docs/diseno.md en los dos únicos sitios donde aparecía Madrid:
+
+  - RNF-10 (línea 100): ahora dice "hora local del coworking (Quito, Ecuador)"
+    en lugar de "Europe/Madrid". El resto de la fila no cambia.
+  - Decisión 1 de la sección 11: queda con tu texto, ligeramente redactado y sin
+    cambiar el contenido.
+
+  Revisa esto: RNF-10 habla de la "hora local del coworking (Quito)" y la
+  decisión 1, de la "hora local del equipo donde se ejecuta". Coinciden si la
+  app corre en Ecuador, y como la sección 11 manda sobre el resto del diseño, no
+  hay contradicción formal. Si prefieres que RNF-10 diga también "hora local
+  del equipo", dímelo.
+
+  ---
+  Resumen: he editado solo docs/diseno.md, en la fila RNF-10 y en la decisión 1
+  de la sección 11. Revisa en el diff que no queda ninguna mención a Madrid y
+  que la redacción te parece bien.
+
+> De acuerdo. Tres ajustes finales, solo en docs/diseno.md:
+
+  En RNF-10, usa "hora local del equipo donde se ejecuta (pensada para Quito,
+  Ecuador)", para que coincida con la decisión 1.
+  Actualiza la fila RN-07 para que indique que la regla de 24 h también limita
+  las modificaciones del socio (decisión 9).
+  Actualiza la relación de la fila Usuario para reflejar la FK
+  cancelada_por_id.
+  No modifiques ningún otro archivo ni ejecutes comandos.
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+       97  | RNF-07 | Mantenibilidad | Arquitectura en capas; la lógica d
+           e negocio en una clase de servicio independiente de Flask; PEP
+            8 y docstrings |
+       98  | RNF-08 | Testabilidad | Las reglas RN-xx se pueden probar si
+           n servidor web, para la Actividad 2 [Act2] |
+       99  | RNF-09 | Rendimiento | Las pantallas responden en menos de 1
+            s con los datos de ejemplo del seed (ver §11, decisión 14) |
+      100 -| RNF-10 | Fechas y horas | Se trabaja en hora local del cowor
+          -king (Quito, Ecuador) de forma coherente en toda la app, sin m
+          -ezclar horas con y sin zona horaria |                         
+      100 +| RNF-10 | Fechas y horas | Se trabaja en la hora local del eq
+          +uipo donde se ejecuta (pensada para Quito, Ecuador) de forma c
+          +oherente en toda la app, sin mezclar horas con y sin zona hora
+          +ria |                                                         
+      101 
+      102  ---
+      103 
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+      77  | **RN-04** | No se puede reservar en el pasado. El inicio debe
+           ser posterior al momento actual | Hoy a las 16:00, siendo las
+          15:00 ✅ | Hoy a las 14:00, siendo las 15:00 ❌ "No se puede re
+          servar en el pasado" |
+      78  | **RN-05** | Duración entre 30 min y 4 h y fin posterior al in
+          icio. La hora de inicio y la de fin deben caer en :00 o :30, as
+          í que la duración siempre es múltiplo de 30 min (ver §11, decis
+          ión 2) | 09:00–10:30 ✅ | 09:00–10:15 ❌ "Las horas deben ser e
+          n punto o y media"; 09:00–14:00 ❌ "Duración máxima 4 h"; 10:00
+          –09:00 ❌ "La hora de fin debe ser posterior a la de inicio" |
+      79  | **RN-06** | Un socio tiene como máximo **3 reservas activas f
+          uturas** (el administrador no tiene límite) | 3.ª reserva ✅ |
+          4.ª reserva ❌ "Has alcanzado el máximo de 3 reservas activas"
+          |
+      80 -| **RN-07** | Un socio puede cancelar hasta **24 h antes del in
+         -icio, inclusive** (exactamente 24 h sí se permite). La reserva 
+         -cancelada no se borra: pasa a estado `cancelada` | Inicio el lu
+         -nes a las 10:00; cancela el domingo a las 10:00 ✅ | Cancela el
+         - domingo a las 10:01 ❌ "Solo se puede cancelar con 24 h de ant
+         -elación" |                                                     
+      80 +| **RN-07** | Un socio puede cancelar **o modificar** una reser
+         +va hasta **24 h antes del inicio, inclusive** (exactamente 24 h
+         + sí se permite; ver §11, decisión 9). La reserva cancelada no s
+         +e borra: pasa a estado `cancelada` | Inicio el lunes a las 10:0
+         +0; cancela el domingo a las 10:00 ✅ | Cancela el domingo a las
+         + 10:01 ❌ "Solo se puede cancelar con 24 h de antelación" |    
+      81  | **RN-08** | No se puede reservar una sala desactivada | — |
+          ❌ "La sala no está disponible" |
+      82 
+      83  > Las reglas RN-01, RN-05 y RN-07 tienen **casos límite** que e
+          l profesor usa en clase (24 h exactas, reservas simultáneas) [D
+          oc-T1.3]. Es donde más probable es que la IA falle, y esos fall
+          os son material valioso para documentar iteraciones (C2) y el a
+          nálisis crítico (C4). [Inferencia]
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+      124 
+      125  | Entidad | Atributos principales | Relaciones |
+      126  |---|---|---|
+      127 -| **Usuario** | id, nombre, email (único), password_hash, rol 
+          -(`socio`/`admin`), activo | 1 Usuario — N Reservas |          
+      127 +| **Usuario** | id, nombre, email (único), password_hash, rol 
+          +(`socio`/`admin`), activo | 1 Usuario — N Reservas (como titul
+          +ar); 1 Usuario — N Reservas canceladas (como quien cancela, ví
+          +a `cancelada_por_id`) |                                       
+      128  | **Sala** | id, nombre (único), aforo (>0), descripcion, acti
+           va | 1 Sala — N Reservas; N Salas — M Equipamientos |
+      129  | **Equipamiento** | id, nombre (único) | N — M con Sala (tabl
+           a `sala_equipamiento`) |
+      130  | **Reserva** | id, usuario_id, sala_id, inicio (fecha y hora)
+           , fin (fecha y hora), asistentes, motivo, estado (`activa`/`ca
+           ncelada`), creada_en, cancelada_en, cancelada_por_id (FK a Usu
+           ario, vacío mientras esté activa) | N — 1 Usuario (titular); N
+            — 1 Usuario (quien cancela, opcional); N — 1 Sala |
+
+● He hecho los tres ajustes en docs/diseno.md:
+
+  - RNF-10: ahora dice "en la hora local del equipo donde se ejecuta (pensada
+    para Quito, Ecuador)", en línea con la decisión 1.
+  - RN-07: la regla dice ahora "cancelar o modificar una reserva hasta 24 h
+    antes del inicio, inclusive" y remite a la decisión 9.
+  - Fila Usuario: las relaciones son "1 Usuario — N Reservas (como titular)" y
+    "1 Usuario — N Reservas canceladas (como quien cancela, vía
+    cancelada_por_id)".
+
+  Revisa esto: el ejemplo rechazado de RN-07 solo trae el mensaje de cancelación
+  ("Solo se puede cancelar con 24 h de antelación"), y no hay mensaje para
+  cuando falla una modificación. No lo he cambiado porque no lo pediste. Si
+  quieres, puedo añadir uno, por ejemplo "Solo se puede modificar con 24 h de
+  antelación".
+
+  ---
+  Resumen: he editado solo docs/diseno.md, en las filas RNF-10, RN-07 y Usuario.
+  Revisa los tres cambios en el diff y decide si añadimos el mensaje de error
+  para las modificaciones tardías.
+
+> Sí, añade en el ejemplo rechazado de RN-07 el mensaje para modificaciones
+  tardías: "Solo se puede modificar con 24 h de antelación". No cambies nada
+  más.
+
+● Update(docs\diseno.md)
+  ⎿  Added 1 line, removed 1 line
+      77  | **RN-04** | No se puede reservar en el pasado. El inicio debe
+           ser posterior al momento actual | Hoy a las 16:00, siendo las
+          15:00 ✅ | Hoy a las 14:00, siendo las 15:00 ❌ "No se puede re
+          servar en el pasado" |
+      78  | **RN-05** | Duración entre 30 min y 4 h y fin posterior al in
+          icio. La hora de inicio y la de fin deben caer en :00 o :30, as
+          í que la duración siempre es múltiplo de 30 min (ver §11, decis
+          ión 2) | 09:00–10:30 ✅ | 09:00–10:15 ❌ "Las horas deben ser e
+          n punto o y media"; 09:00–14:00 ❌ "Duración máxima 4 h"; 10:00
+          –09:00 ❌ "La hora de fin debe ser posterior a la de inicio" |
+      79  | **RN-06** | Un socio tiene como máximo **3 reservas activas f
+          uturas** (el administrador no tiene límite) | 3.ª reserva ✅ |
+          4.ª reserva ❌ "Has alcanzado el máximo de 3 reservas activas"
+          |
+      80 -| **RN-07** | Un socio puede cancelar **o modificar** una reser
+         -va hasta **24 h antes del inicio, inclusive** (exactamente 24 h
+         - sí se permite; ver §11, decisión 9). La reserva cancelada no s
+         -e borra: pasa a estado `cancelada` | Inicio el lunes a las 10:0
+         -0; cancela el domingo a las 10:00 ✅ | Cancela el domingo a las
+         - 10:01 ❌ "Solo se puede cancelar con 24 h de antelación" |    
+      80 +| **RN-07** | Un socio puede cancelar **o modificar** una reser
+         +va hasta **24 h antes del inicio, inclusive** (exactamente 24 h
+         + sí se permite; ver §11, decisión 9). La reserva cancelada no s
+         +e borra: pasa a estado `cancelada` | Inicio el lunes a las 10:0
+         +0; cancela el domingo a las 10:00 ✅ | Cancela el domingo a las
+         + 10:01 ❌ "Solo se puede cancelar con 24 h de antelación"; modi
+         +fica el domingo a las 10:01 ❌ "Solo se puede modificar con 24 
+         +h de antelación" |                                             
+      81  | **RN-08** | No se puede reservar una sala desactivada | — |
+          ❌ "La sala no está disponible" |
+      82 
+      83  > Las reglas RN-01, RN-05 y RN-07 tienen **casos límite** que e
+          l profesor usa en clase (24 h exactas, reservas simultáneas) [D
+          oc-T1.3]. Es donde más probable es que la IA falle, y esos fall
+          os son material valioso para documentar iteraciones (C2) y el a
+          nálisis crítico (C4). [Inferencia]
+
+● He añadido el mensaje en el ejemplo rechazado de RN-07. Para que el caso tenga
+  la misma forma que el de cancelación, lo he puesto con el mismo momento:
+  modifica el domingo a las 10:01 → ❌ "Solo se puede modificar con 24 h de
+  antelación".
+
+  ---
+  Resumen: he editado solo la fila RN-07 de docs/diseno.md. Comprueba en el diff
+  que el nuevo ejemplo sigue el formato de la tabla y que la frase "modifica el
+  domingo a las 10:01" te parece bien.
