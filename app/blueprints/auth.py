@@ -56,10 +56,14 @@ def login():
     return render_template("auth/login.html", form=form)
 
 
-@bp.route("/logout")
+@bp.route("/logout", methods=["POST"])
 @login_required
 def logout():
-    """Cierra la sesión del usuario actual."""
+    """Cierra la sesión del usuario actual.
+
+    Solo admite POST; el token CSRF lo comprueba CSRFProtect. Así otra web
+    no puede cerrar la sesión con un simple enlace o imagen.
+    """
     logout_user()
     flash("Sesión cerrada", "info")
     return redirect(url_for("auth.login"))

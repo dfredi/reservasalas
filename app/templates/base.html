@@ -45,7 +45,10 @@
                             <span class="navbar-text me-3">{{ current_user.nombre }}</span>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link" href="{{ url_for('auth.logout') }}">Cerrar sesión</a>
+                            <form method="post" action="{{ url_for('auth.logout') }}" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-link nav-link">Cerrar sesión</button>
+                            </form>
                         </li>
                     </ul>
                 {% else %}

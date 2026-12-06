@@ -182,5 +182,13 @@ class HorarioApertura(db.Model):
 
 @login_manager.user_loader
 def cargar_usuario(user_id):
-    """Flask-Login: recupera el usuario de la sesión a partir de su id."""
-    return db.session.get(Usuario, int(user_id))
+    """Flask-Login: recupera el usuario de la sesión a partir de su id.
+
+    Devuelve None si el usuario no existe o está desactivado, de modo que
+    una cuenta desactivada pierde también la sesión que ya tenía abierta
+    (decisión 15).
+    """
+    usuario = db.session.get(Usuario, int(user_id))
+    if usuario is None or not usuario.activo:
+        return None
+    return usuario

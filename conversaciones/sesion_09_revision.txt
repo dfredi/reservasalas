@@ -1,0 +1,396 @@
+
+> Tarea única, sin modificar archivos: revisa todo el código de app/ y seed.py
+  frente a docs/diseno.md y dame una lista priorizada de problemas: seguridad
+  (CSRF en todos los POST, autorización por rol en todas las rutas de admin,
+  acceso a reservas ajenas, redirecciones abiertas, |safe), reglas RN que no se
+  cumplan, y requisitos M sin implementar. Para cada uno: archivo, línea
+  aproximada y corrección propuesta. No cambies nada todavía.
+
+● Voy a leer el diseño y todo el código sin modificar nada.
+
+  Searched for 1 pattern, read 16 files (ctrl+o to expand)
+
+● Ahora las plantillas.
+
+  Read 9 files (ctrl+o to expand)
+
+● Revisión de seguridad y de reglas de app/ y seed.py frente a docs/diseno.md
+
+  No he modificado ningún archivo ni ejecutado ningún comando. He leído todo el
+  código de app/ (Python y plantillas), además de seed.py, run.py y config.py.
+
+  Resumen
+
+  - Bien: el CSRF está en todos los POST, todas las rutas de admin comprueban el
+    rol, nadie puede tocar reservas ajenas, no hay redirecciones abiertas y no
+    se usa |safe. Se cumplen las reglas RN-01 a RN-08 y están implementados
+    todos los requisitos M.
+  - Hay un fallo de seguridad real: un XSS guardado en admin/salas.html:50
+    (app/templates/admin/salas.html#L50).
+
+  ---
+
+  Problemas, de más a menos grave
+
+  🔴 Alta
+
+  1. XSS guardado en el confirm() de desactivar sala
+  - Dónde: app/templates/admin/salas.html:50
+    (app/templates/admin/salas.html#L50)
+  - Problema: onsubmit="return confirm('¿Desactivar la sala «{{ sala.nombre
+    }}»?...')". Jinja convierte ' en &#39;, pero el navegador vuelve a convertir
+    esa entidad en ' antes de ejecutar el JavaScript. Una sala llamada
+    x');alert(1);// sale de la cadena y ejecuta código en el navegador de
+    cualquier admin que abra el listado. El escape automático no protege dentro
+    de JavaScript metido en un atributo.
+  - Corrección: hacer lo mismo que ya hace admin/reservas.html:95
+    (app/templates/admin/reservas.html#L95): poner el atributo entre comillas
+    simples y pasar el texto por |tojson:
+  onsubmit='return confirm({{ ("¿Desactivar la sala «" ~ sala.nombre ~ "»? Sus
+  reservas futuras se mantendrán.") | tojson }});'
+
+  🟠 Media
+
+  2. Un usuario desactivado conserva la sesión que ya tenía abierta
+  - Dónde: app/models.py:77-81 (app/models.py#L77-L81). Afecta a todas las rutas
+    con @login_required.
+  - Problema: is_active solo se comprueba en login_user. @login_required
+    comprueba is_authenticated, no is_active. Si se pone activo = False a
+    alguien con sesión abierta, sigue usando la app. Esto deja a medias la
+    decisión 15.
+  - Corrección: hacer que cargar_usuario devuelva None cuando el usuario no está
+    activo. Así la sesión se invalida en la siguiente petición. Es un cambio de
+    una línea en models.py:186 (app/models.py#L186).
+
+  3. Logout por GET (CSRF de cierre de sesión)
+  - Dónde: app/blueprints/auth.py:59 (app/blueprints/auth.py#L59) y base.html:48
+    (app/templates/base.html#L48)
+  - Problema: cualquier web externa puede cerrarte la sesión con un <img
+    src=".../logout">. El impacto es bajo, pero choca con el "CSRF en todos los
+    formularios" de RNF-05.
+  - Corrección: usar methods=["POST"] en la ruta y cambiar el enlace del menú
+    por un <form method="post"> con csrf_token() y un botón con aspecto de
+    enlace (btn btn-link nav-link).
+
+  🟡 Baja
+
+  4. Las páginas de error salen en inglés
+  - Dónde: app/__init__.py
+  - Problema: un token CSRF caducado (CSRFError, 400), el 403 de admin y los 404
+    muestran la página por defecto de Werkzeug, en inglés. Incumple RNF-06.
+  - Corrección: registrar errorhandler para CSRFError, 403 y 404, con una
+    plantilla en español. Habría que crear una plantilla nueva, así que necesita
+    tu permiso.
+
+  5. Código muerto en admin.py
+  - Dónde: app/blueprints/admin.py:17 (app/blueprints/admin.py#L17) y
+    admin.py:35-43 (app/blueprints/admin.py#L35-L43)
+  - Problema: render_template_string y PLANTILLA_EN_CONSTRUCCION ya no se usan.
+    No es una inyección de plantillas, porque el texto es fijo, pero un revisor
+    lo marcará como riesgo.
+  - Corrección: borrar las dos cosas. Es borrar código, así que necesita tu
+    confirmación.
+
+  6. Pista por tiempo de respuesta de qué emails existen
+  - Dónde: app/blueprints/auth.py:45 (app/blueprints/auth.py#L45)
+  - Problema: si el email no existe, no se calcula el hash, y la respuesta llega
+    bastante más rápido.
+  - Corrección: cuando usuario is None, comprobar la contraseña igualmente
+    contra un hash ficticio. Es opcional para un prototipo, pero puedes citarlo
+    en el análisis crítico.
+
+  7. Formulario de reserva visible en salas desactivadas
+  - Dónde: app/blueprints/reservas.py:32 (app/blueprints/reservas.py#L32)
+  - Problema: un socio que conoce la URL ve el formulario de una sala
+    desactivada. RN-08 rechaza la reserva al enviarla, así que es un problema de
+    experiencia de uso, pero no es coherente con detalle, que devuelve 404.
+  - Corrección: hacer abort(404) si not sala.activa and not
+    current_user.es_admin.
+
+  8. Botón "Cancelar" en reservas que ya no se pueden cancelar
+  - Dónde: app/templates/reservas/mis_reservas.html:34-48
+    (app/templates/reservas/mis_reservas.html#L34-L48)
+  - Problema: el botón aparece también en reservas en curso o a menos de 24 h.
+    Al pulsarlo sale el error de RN-07: la regla se cumple, pero confunde al
+    usuario.
+  - Corrección: pasar a la plantilla una lista de los ids que se pueden
+    cancelar, calculada con el servicio (_validar_antelacion). Para esas
+    reservas se muestra el botón y para el resto el texto "No cancelable (menos
+    de 24 h)".
+
+  9. Docstrings que citan el RF equivocado
+  - Dónde: app/blueprints/reservas.py:4 (app/blueprints/reservas.py#L4) y
+    reservas.py:98 (app/blueprints/reservas.py#L98)
+  - Problema: dicen "cancelación (RF-05)".
+  - Corrección: debe decir RF-07.
+  - Dónde: app/forms.py:139 (app/forms.py#L139)
+  - Problema: dice "(RF-04, RF-07)".
+  - Corrección: debe decir RF-04 y RF-11. Esto afecta a la trazabilidad (C1/C4).
+
+  10. Fechas incoherentes en la reserva cancelada del seed
+  - Dónde: seed.py:205-216 (seed.py#L205-L216)
+  - Problema: cancelada_en = datetime.now() se calcula antes de que se rellene
+    creada_en al guardar. Queda cancelada unos microsegundos antes de crearse.
+  - Corrección: calcular ahora = datetime.now() una sola vez y usarlo en los dos
+    campos.
+
+  11. debug=True en run.py
+  - Dónde: run.py:9 (run.py#L9)
+  - Problema: el depurador de Werkzeug permite ejecutar código si la app se
+    expone en red.
+  - Corrección: es aceptable en local. Basta con dejarlo documentado en el
+    README, o leerlo de una variable de entorno.
+
+  ❓ Necesito que decidas tú (el diseño no lo cubre)
+
+  12. Bootstrap se carga desde un CDN
+  - Dónde: base.html:7 (app/templates/base.html#L7) y base.html:88
+    (app/templates/base.html#L88)
+  - Problema: RNF-03 dice "sin servicios externos". Sin internet, la app
+    funciona pero pierde los estilos.
+  - Opciones: dejarlo documentado como limitación, o copiar los archivos de
+    Bootstrap a app/static/.
+
+  13. Bajar el aforo de una sala con reservas futuras
+  - Dónde: admin.py:82 (app/blueprints/admin.py#L82)
+  - Problema: si se baja el aforo por debajo de los asistentes de una reserva
+    futura, esa reserva deja de cumplir RN-03 y no se avisa.
+  - Opciones: avisar al admin, impedir el cambio o no hacer nada.
+
+  ---
+
+  Comprobaciones que han salido bien
+
+  Punto: CSRF en todos los POST
+  Resultado: ✅ CSRFProtect está activo para toda la app. Los formularios de
+    login, nueva reserva, alta y edición de sala, cancelar (socio y admin),
+    desactivar y reactivar llevan token. Los filtros van por GET y no
+    modifican nada
+  ────────────────────────────────────────
+  Punto: Rol en las rutas de admin
+  Resultado: ✅ Las 8 rutas de admin.py tienen @login_required +
+    @admin_requerido, en el orden correcto
+  ────────────────────────────────────────
+  Punto: Reservas ajenas
+  Resultado: ✅ cancelar devuelve 404 si la reserva no es tuya y el servicio
+    lo vuelve a comprobar. mis_reservas filtra por current_user. nueva siempre
+    crea a nombre del usuario actual (decisión 10). La rejilla de ocupación
+    oculta el titular y el motivo a los socios (decisión 19)
+  ────────────────────────────────────────
+  Punto: Redirecciones abiertas
+  Resultado: ✅ _es_ruta_interna rechaza //, \, esquemas y dominios. Los demás
+    redirects usan url_for
+  ────────────────────────────────────────
+  Punto: |safe y SQL concatenado
+  Resultado: ✅ No hay ninguno. Todas las consultas usan el ORM
+  ────────────────────────────────────────
+  Punto: Reglas RN-01 a RN-08
+  Resultado: ✅ Están todas en ReservaService, con los mensajes exactos y los
+    casos límite: intervalo semiabierto, 24 h exactas permitidas, conteo con
+    exclusión. El orden de los errores sigue la decisión 6
+  ────────────────────────────────────────
+  Punto: Requisitos M (RF-01 a RF-08 y RF-10)
+  Resultado: ✅ Todos implementados
+  ────────────────────────────────────────
+  Punto: Requisitos S/C pendientes
+  Resultado: RF-09 (catálogo de equipamiento) y RF-11 (modificar reserva). No
+    son M
+
+  ---
+
+  He revisado todo el código y no he cambiado nada. Te recomiendo empezar por el
+  n.º 1 (XSS): puedes comprobarlo creando una sala llamada x');alert(1);// y
+  abriendo "Gestionar salas". Después, el n.º 2 se prueba poniendo activo = 0 a
+  Ana mientras tiene la sesión abierta. Dime qué punto quieres que corrija
+  primero, y qué decides en los n.º 5, 12 y 13.
+
+> Corrige solo el n.º 1 (XSS en admin/salas.html) como propones, con |tojson.
+  Nota: tu ejemplo x');alert(1);// no ejecuta el alert porque el return sale
+  antes; con x')||alert(1)||(' sí se ejecuta. No toques nada más.
+
+● Tienes razón: con x');alert(1);// el return confirm(...) termina antes de
+  llegar al alert. Tu payload sí lo ejecuta, porque mete el alert dentro de la
+  misma expresión del return. Aplico la corrección:
+
+● Update(app\templates\admin\salas.html)
+  ⎿  Added 1 line, removed 1 line
+      47                              {% if sala.activa %}
+      48                                  <form method="post" class="d-in
+          line"
+      49                                        action="{{ url_for('admin
+          .desactivar_sala', sala_id=sala.id) }}"
+      50 -                                      onsubmit="return confirm(
+         -'¿Desactivar la sala «{{ sala.nombre }}»? Sus reservas futuras 
+         -se mantendrán.');">                                            
+      50 +                                      onsubmit='return confirm(
+         +{{ ("¿Desactivar la sala «" ~ sala.nombre ~ "»? Sus reservas fu
+         +turas se mantendrán.") | tojson }});'>                         
+      51                                      <input type="hidden" name="
+          csrf_token" value="{{ csrf_token() }}">
+      52                                      <button type="submit" class
+          ="btn btn-sm btn-outline-danger">Desactivar</button>
+      53                                  </form>
+
+● He corregido el XSS cambiando solo la línea 50 de
+  app/templates/admin/salas.html (app/templates/admin/salas.html#L50). Todavía
+  no lo he probado.
+
+  - Qué cambia: el texto del confirm() se construye en Jinja y se pasa por
+    |tojson, y el atributo onsubmit va ahora entre comillas simples, igual que
+    en admin/reservas.html:95 (app/templates/admin/reservas.html#L95).
+  - Por qué lo arregla: tojson convierte ', ", <, > y & en secuencias \uXXXX.
+    Así el nombre de la sala no puede cerrar ni la cadena de JavaScript ni el
+    atributo.
+
+  Para comprobarlo:
+  1. Crea o edita una sala con el nombre x')||alert(1)||('.
+  2. Abre "Gestionar salas" y pulsa "Desactivar".
+  3. Debe salir el diálogo de confirmación con el nombre literal y no debe
+     ejecutarse ningún alert.
+  4. Comprueba también que una sala normal se sigue desactivando bien.
+
+> Corrige solo el n.º 2: que cargar_usuario devuelva None si el usuario no está
+  activo. No toques nada más.
+
+● Update(app\models.py)
+  ⎿  Added 10 lines, removed 2 lines
+      182 
+      183  @login_manager.user_loader
+      184  def cargar_usuario(user_id):
+      185 -    """Flask-Login: recupera el usuario de la sesión a partir 
+          -de su id."""                                                  
+      186 -    return db.session.get(Usuario, int(user_id))              
+      185 +    """Flask-Login: recupera el usuario de la sesión a partir 
+          +de su id.                                                     
+      186 +                                                              
+      187 +    Devuelve None si el usuario no existe o está desactivado, 
+          +de modo que                                                   
+      188 +    una cuenta desactivada pierde también la sesión que ya ten
+          +ía abierta                                                    
+      189 +    (decisión 15).                                            
+      190 +    """                                                       
+      191 +    usuario = db.session.get(Usuario, int(user_id))           
+      192 +    if usuario is None or not usuario.activo:                 
+      193 +        return None                                           
+      194 +    return usuario                                            
+
+● He cambiado solo cargar_usuario en app/models.py:183-194
+  (app/models.py#L183-L194) y he ampliado su docstring. Todavía no lo he
+  probado.
+
+  - Qué cambia: ahora devuelve None si el usuario no existe o tiene activo =
+    False.
+  - Efecto: Flask-Login trata esa sesión como la de un visitante anónimo. En la
+    siguiente petición, @login_required le lleva al login con el aviso "Inicia
+    sesión para acceder a esta página." y, si intenta entrar, le sale "Cuenta
+    desactivada".
+
+  Para probarlo:
+  1. Entra como Ana.
+  2. Con su sesión abierta, pon activo = 0 a Ana en la BD, por ejemplo con DB
+     Browser for SQLite o sqlite3.
+  3. Recarga cualquier página: debe llevarte al login.
+  4. Comprueba que Luis y el admin siguen funcionando igual.
+
+> Corrige solo el n.º 3: logout solo por POST con CSRF, y el enlace del menú
+  como formulario con botón con aspecto de enlace. No toques nada más.
+
+● Update(app\blueprints\auth.py)
+  ⎿  Added 6 lines, removed 2 lines
+      56      return render_template("auth/login.html", form=form)
+      57 
+      58 
+      59 -@bp.route("/logout")                                           
+      59 +@bp.route("/logout", methods=["POST"])                         
+      60  @login_required
+      61  def logout():
+      62 -    """Cierra la sesión del usuario actual."""                 
+      62 +    """Cierra la sesión del usuario actual.                    
+      63 +                                                               
+      64 +    Solo admite POST; el token CSRF lo comprueba CSRFProtect. A
+         +sí otra web                                                    
+      65 +    no puede cerrar la sesión con un simple enlace o imagen.   
+      66 +    """                                                        
+      67      logout_user()
+      68      flash("Sesión cerrada", "info")
+      69      return redirect(url_for("auth.login"))
+
+● Update(app\templates\base.html)
+  ⎿  Added 4 lines, removed 1 line
+      45                              <span class="navbar-text me-3">{{ c
+          urrent_user.nombre }}</span>
+      46                          </li>
+      47                          <li class="nav-item">
+      48 -                            <a class="nav-link" href="{{ url_fo
+         -r('auth.logout') }}">Cerrar sesión</a>                         
+      48 +                            <form method="post" action="{{ url_
+         +for('auth.logout') }}" class="d-inline">                       
+      49 +                                <input type="hidden" name="csrf
+         +_token" value="{{ csrf_token() }}">                            
+      50 +                                <button type="submit" class="bt
+         +n btn-link nav-link">Cerrar sesión</button>                    
+      51 +                            </form>                            
+      52                          </li>
+      53                      </ul>
+      54                  {% else %}
+
+● He hecho que el logout solo funcione por POST con token CSRF, cambiando dos
+  archivos. Todavía no lo he probado.
+
+  - app/blueprints/auth.py:59 (app/blueprints/auth.py#L59): la ruta logout ahora
+    solo acepta POST, y he ampliado su docstring. El token lo comprueba
+    CSRFProtect.
+  - app/templates/base.html:48 (app/templates/base.html#L48): el enlace "Cerrar
+    sesión" ahora es un formulario POST con el token y un botón con las clases
+    btn btn-link nav-link, para que parezca un enlace del menú.
+
+  Para probarlo:
+  1. Pulsa "Cerrar sesión": debe llevarte al login con el aviso "Sesión
+     cerrada".
+  2. Abre /logout directamente en el navegador: debe dar 405 Method Not Allowed
+     y no cerrar la sesión.
+  3. Revisa en escritorio y en móvil (menú plegado) que el botón queda alineado
+     con el resto del menú. Si no, puedo ajustar las clases.
+
+> Tarea única: crea README.md con: descripción, requisitos (Python 3.12+),
+  instalación (venv, pip install -r requirements.txt), carga de datos (python
+  seed.py), arranque (python run.py), credenciales de prueba (decisión 13),
+  funcionalidades implementadas (RF), fuera de alcance (RF-09, RF-11, RF-12,
+  RF-13), limitaciones conocidas (hora local naive y concurrencia, decisiones 1
+  y 7; Bootstrap desde CDN; los puntos 4 a 13 de tu revisión de seguridad que
+  no hemos corregido) y estructura de carpetas. En español. No toques otros
+  archivos.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Write(README.md)
+  ⎿  Wrote 183 lines to README.md
+       1 # ReservaSalas
+       2
+       3 Aplicación web para reservar las salas de reuniones de un cowork
+         ing ficticio
+       4 ("Coworking Núcleo", en Quito). Los socios consultan las salas,
+         ven su
+       5 ocupación y las reservan por franjas de 30 minutos. El sistema r
+         echaza
+       6 automáticamente las reservas incompatibles: solapes, fuera de ho
+         rario, aforo
+     … +177 lines (ctrl+o to expand)
+
+● Escrito para: el profesor y cualquiera que clone el repositorio y quiera
+  ejecutar la app en local.
+
+  He creado README.md con todas las secciones que pediste. No he tocado ningún
+  otro archivo.
+
+  - Pendientes de la revisión: los puntos 4 a 13 aparecen en "Limitaciones
+    conocidas" renumerados del 1 al 10.
+  - Bootstrap aparece dos veces: como limitación propia, como pediste, y como
+    pendiente n.º 9 (punto 12 de la revisión). Si prefieres, quito una de las
+    dos.
+  - Carpetas que no existen todavía: no he incluido app/static/ porque no
+    existe. instance/ sí sale, con la nota de que se crea al ejecutar.
+
+  Revisa que las credenciales y la tabla de RF coinciden con el diseño. Prueba
+  también a seguir las instrucciones de instalación desde cero en una carpeta
+  limpia (venv → pip → seed → run).

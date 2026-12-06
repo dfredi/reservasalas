@@ -47,7 +47,7 @@
                             {% if sala.activa %}
                                 <form method="post" class="d-inline"
                                       action="{{ url_for('admin.desactivar_sala', sala_id=sala.id) }}"
-                                      onsubmit="return confirm('¿Desactivar la sala «{{ sala.nombre }}»? Sus reservas futuras se mantendrán.');">
+                                      onsubmit='return confirm({{ ("¿Desactivar la sala «" ~ sala.nombre ~ "»? Sus reservas futuras se mantendrán.") | tojson }});'>
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Desactivar</button>
                                 </form>
