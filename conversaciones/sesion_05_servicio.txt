@@ -1,0 +1,411 @@
+
+> Tarea única: crea app/services/__init__.py (vacío) y
+  app/services/reserva_service.py con:
+  - la excepción ErrorReserva, que guarda una lista de mensajes;
+  - la clase ReservaService (independiente de Flask: recibe objetos y datetime,
+  sin request ni current_user, para poder probarla en la Actividad 2) con un
+  parámetro opcional ahora (por defecto datetime.now()) para poder fijar la
+  hora en los tests;
+  - los métodos privados _validar_solape, _validar_horario, _validar_aforo,
+  _validar_no_pasado y _validar_duracion (RN-01 a RN-05 de docs/diseno.md
+  §5.1); cada uno devuelve el mensaje exacto de la tabla o None.
+    Detalles obligatorios: RN-01 con intervalos semiabiertos [inicio, fin)
+  (10:00–11:00 y 11:00–12:00 no solapan), solo contra reservas activas de la
+  misma sala, con un parámetro para excluir una reserva y mostrando las horas
+  de la primera que solapa (decisión 7); RN-02 lee HorarioApertura y su mensaje
+  muestra el horario de ese día (decisión 4); RN-05 exige minutos 00 o 30
+  (decisión 2). Todavía no hagas RN-06 a RN-08 ni los métodos públicos. No
+  ejecutes comandos ni toques otros archivos.
+
+● Primero leo el diseño y los modelos.
+
+  Searched for 2 patterns, read 2 files (ctrl+o to expand)
+
+● Write(app\services\__init__.py)
+  ⎿  Wrote 1 line to app\services\__init__.py
+      1 (No content)
+
+● Write(app\services\reserva_service.py)
+  ⎿  Wrote 158 lines to app\services\reserva_service.py
+       1 """Servicio de reservas: reglas de negocio RN-01 a RN-08.
+       2
+       3 ReservaService no depende de Flask: no usa request ni current_us
+         er. Recibe
+       4 objetos del modelo y datetime, de modo que se puede probar de fo
+         rma aislada
+       5 (Actividad 2). Las consultas a la base de datos se hacen con db.
+         session, por
+       6 lo que solo necesita un contexto de aplicación (p. ej. SQLite en
+          memoria en
+     … +152 lines (ctrl+o to expand)
+
+● He creado app/services/__init__.py (vacío) y app/services/reserva_service.py
+  con ErrorReserva, ReservaService(ahora=None) y las cinco validaciones privadas
+  de RN-01 a RN-05. No he ejecutado nada ni tocado otros archivos.
+
+  Decisiones que he tomado por mi cuenta (revísalas):
+  - ahora: si no se pasa, se llama a datetime.now() en cada comprobación, no una
+    sola vez al crear el servicio. Así un servicio que dure mucho no se queda
+    con una hora antigua.
+  - Base de datos: RN-01 y RN-02 consultan con db.session. El servicio no usa
+    request ni current_user, pero en los tests necesitará un contexto de
+    aplicación (por ejemplo, SQLite en memoria).
+  - RN-01: la firma es _validar_solape(sala, inicio, fin,
+    reserva_excluida_id=None). "La primera reserva que solapa" es la de inicio
+    más temprano.
+  - RN-02: si un día no tiene fila en HorarioApertura, lo trato como cerrado.
+    Una reserva que acaba otro día cuenta como fuera de horario. El mensaje usa
+    el guion largo "–", igual que la tabla.
+  - RN-04: un inicio igual a ahora se rechaza, porque no es "posterior".
+  - RN-05: se comprueba en este orden: fin posterior al inicio, luego minutos
+    :00/:30 (también exijo segundos a 0) y luego el máximo de 4 h. No hay
+    mensaje propio para el mínimo de 30 min: con :00/:30 y fin > inicio, la
+    duración ya es de al menos 30 min. Por eso la tabla no tiene ese mensaje.
+
+  Qué revisar o probar: que los mensajes coincidan con la tabla de §5.1 y los
+  casos límite: 10:00–11:00 frente a 11:00–12:00 (no solapan), una reserva
+  cancelada que coincide en hora (no bloquea) y el mensaje del sábado
+  "09:00–14:00".
+
+> Tarea única: en app/services/reserva_service.py, añade:
+  - _validar_limite_reservas (RN-06: activas con fin posterior a ahora,
+  excluyendo la que se indique; los admin no tienen límite; decisión 8),
+  _validar_antelacion (RN-07: hasta 24 h antes inclusive, es decir inicio -
+  ahora >= 24 h) y _validar_sala_activa (RN-08);
+  - crear_reserva(usuario, sala, inicio, fin, asistentes, motivo): si el fin no
+  es posterior al inicio o los minutos no son 00/30, lanza solo ese error; si
+  no, ejecuta todas las validaciones y lanza ErrorReserva con todos los
+  mensajes juntos (decisión 6); si no hay errores, guarda la reserva y la
+  devuelve;
+  - cancelar_reserva(reserva, usuario): el socio solo cancela las suyas y con
+  RN-07; el admin cancela cualquier reserva activa que no haya terminado
+  (decisión 9); guarda estado="cancelada", cancelada_en y cancelada_por_id;
+  nunca borra;
+  - consultar_ocupacion(sala, dia): reservas activas de esa sala ese día,
+  ordenadas por inicio.
+    No ejecutes comandos ni toques otros archivos.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Para RN-06 y RN-07 tengo los mensajes de la tabla; para la cancelación faltan
+  algunos casos (reserva ajena, ya cancelada, ya terminada), así que usaré
+  mensajes razonables y los dejaré marcados al final para que los revises.
+  · summary
+
+● Update(app\services\reserva_service.py)
+  ⎿  Added 22 lines, removed 5 lines
+       6  lo que solo necesita un contexto de aplicación (p. ej. SQLite e
+          n memoria en
+       7  los tests).
+       8 
+       9 -Por ahora solo contiene las validaciones RN-01 a RN-05 (docs/di
+         -seno.md,                                                       
+      10 -§5.1 y §11). Cada validación devuelve el mensaje exacto de la t
+         -abla de                                                        
+      11 -reglas o None si la regla se cumple.                           
+       9 +Contiene las validaciones RN-01 a RN-08 (docs/diseno.md, §5.1 y
+         + §11) y los                                                    
+      10 +métodos públicos crear_reserva, cancelar_reserva y consultar_oc
+         +upacion.                                                       
+      11 +Cada validación devuelve el mensaje exacto de la tabla de regla
+         +s o None si                                                    
+      12 +la regla se cumple.                                            
+      13  """
+      14 
+      14 -from datetime import datetime, timedelta                       
+      15 +from datetime import datetime, time, timedelta                 
+      16 
+      17  from app.extensions import db
+      17 -from app.models import ESTADO_ACTIVA, HorarioApertura, Reserva 
+      18 +from app.models import (                                       
+      19 +    ESTADO_ACTIVA,                                             
+      20 +    ESTADO_CANCELADA,                                          
+      21 +    HorarioApertura,                                           
+      22 +    Reserva,                                                   
+      23 +)                                                              
+      24 
+      25  # Límites de duración de una reserva (RN-05).
+      26  DURACION_MAXIMA = timedelta(hours=4)
+      27  MINUTOS_PERMITIDOS = (0, 30)
+      28 
+      29 +# Máximo de reservas activas futuras de un socio (RN-06).      
+      30 +MAX_RESERVAS_ACTIVAS = 3                                       
+      31 +                                                               
+      32 +# Antelación mínima para que un socio cancele o modifique (RN-0
+         +7).                                                            
+      33 +ANTELACION_MINIMA = timedelta(hours=24)                        
+      34 +                                                               
+      35  FORMATO_HORA = "%H:%M"
+      36 
+      37 +# Mensajes de formato de RN-05: si aparece uno de ellos, crear_
+         +reserva lo                                                     
+      38 +# muestra solo, sin evaluar el resto de reglas (decisión 6).   
+      39 +MSG_FIN_NO_POSTERIOR = "La hora de fin debe ser posterior a la 
+         +de inicio"                                                     
+      40 +MSG_MINUTOS = "Las horas deben ser en punto o y media"         
+      41 
+      42 +                                                               
+      43  class ErrorReserva(Exception):
+      44      """Error de dominio de las reservas. Guarda una lista de me
+          nsajes."""
+      45 
+
+● Update(app\services\reserva_service.py)
+  ⎿  Added 152 lines, removed 2 lines
+      162          Se comprueba en este orden y se devuelve el primer err
+           or.
+      163          """
+      164          if fin <= inicio:
+      165 -            return "La hora de fin debe ser posterior a la de 
+          -inicio"                                                       
+      165 +            return MSG_FIN_NO_POSTERIOR                       
+      166          for momento in (inicio, fin):
+      167              if (
+      168                  momento.minute not in MINUTOS_PERMITIDOS
+      169                  or momento.second != 0
+      170                  or momento.microsecond != 0
+      171              ):
+      172 -                return "Las horas deben ser en punto o y media
+          -"                                                             
+      172 +                return MSG_MINUTOS                            
+      173          if fin - inicio > DURACION_MAXIMA:
+      174              return "Duración máxima 4 h"
+      175          return None
+      176 +                                                              
+      177 +    # --------------------------------------------------------
+          +----------                                                    
+      178 +    # Validaciones individuales (RN-06 a RN-08)               
+      179 +    # --------------------------------------------------------
+          +----------                                                    
+      180 +                                                              
+      181 +    def _validar_limite_reservas(self, usuario, reserva_exclui
+          +da_id=None):                                                  
+      182 +        """RN-06: un socio tiene como máximo 3 reservas activa
+          +s futuras.                                                    
+      183 +                                                              
+      184 +        Cuentan las reservas activas cuyo fin es posterior al 
+          +momento                                                       
+      185 +        actual, incluidas las que están en curso. reserva_excl
+          +uida_id                                                       
+      186 +        permite excluir la reserva que se está modificando (de
+          +cisión 8).                                                    
+      187 +        El administrador no tiene límite.                     
+      188 +        """                                                   
+      189 +        if usuario.es_admin:                                  
+      190 +            return None                                       
+      191 +                                                              
+      192 +        consulta = db.select(db.func.count(Reserva.id)).where(
+      193 +            Reserva.usuario_id == usuario.id,                 
+      194 +            Reserva.estado == ESTADO_ACTIVA,                  
+      195 +            Reserva.fin > self._ahora(),                      
+      196 +        )                                                     
+      197 +        if reserva_excluida_id is not None:                   
+      198 +            consulta = consulta.where(Reserva.id != reserva_ex
+          +cluida_id)                                                    
+      199 +                                                              
+      200 +        total = db.session.scalar(consulta)                   
+      201 +        if total >= MAX_RESERVAS_ACTIVAS:                     
+      202 +            return (                                          
+      203 +                f"Has alcanzado el máximo de {MAX_RESERVAS_ACT
+          +IVAS} "                                                       
+      204 +                "reservas activas"                            
+      205 +            )                                                 
+      206 +        return None                                           
+      207 +                                                              
+      208 +    def _validar_antelacion(self, reserva, accion="cancelar"):
+      209 +        """RN-07: el socio cancela o modifica hasta 24 h antes
+          +, inclusive.                                                  
+      210 +                                                              
+      211 +        Se permite si inicio - ahora >= 24 h (exactamente 24 h
+          + sí vale,                                                     
+      212 +        decisión 9). accion es "cancelar" o "modificar" y solo
+          + cambia el                                                    
+      213 +        mensaje.                                              
+      214 +        """                                                   
+      215 +        if reserva.inicio - self._ahora() >= ANTELACION_MINIMA
+          +:                                                             
+      216 +            return None                                       
+      217 +        return f"Solo se puede {accion} con 24 h de antelación
+          +"                                                             
+      218 +                                                              
+      219 +    def _validar_sala_activa(self, sala):                     
+      220 +        """RN-08: no se puede reservar una sala desactivada.""
+          +"                                                             
+      221 +        if not sala.activa:                                   
+      222 +            return "La sala no está disponible"               
+      223 +        return None                                           
+      224 +                                                              
+      225 +    # --------------------------------------------------------
+          +----------                                                    
+      226 +    # Métodos públicos                                        
+      227 +    # --------------------------------------------------------
+          +----------                                                    
+      228 +                                                              
+      229 +    def crear_reserva(self, usuario, sala, inicio, fin, asiste
+          +ntes, motivo):                                                
+      230 +        """Valida y guarda una reserva nueva a nombre de usuar
+          +io.                                                           
+      231 +                                                              
+      232 +        Si el fin no es posterior al inicio o las horas no est
+          +án en :00 o                                                   
+      233 +        :30, lanza ErrorReserva solo con ese error. Si no, eva
+          +lúa todas las                                                 
+      234 +        reglas (RN-01 a RN-06 y RN-08) y lanza ErrorReserva co
+          +n todos los                                                   
+      235 +        mensajes juntos (decisión 6). Si no hay errores, guard
+          +a la reserva                                                  
+      236 +        en la misma transacción (decisión 7) y la devuelve.   
+      237 +        """                                                   
+      238 +        error_duracion = self._validar_duracion(inicio, fin)  
+      239 +        if error_duracion in (MSG_FIN_NO_POSTERIOR, MSG_MINUTO
+          +S):                                                           
+      240 +            raise ErrorReserva([error_duracion])              
+      241 +                                                              
+      242 +        errores = [                                           
+      243 +            self._validar_sala_activa(sala),                  
+      244 +            self._validar_no_pasado(inicio),                  
+      245 +            error_duracion,                                   
+      246 +            self._validar_horario(inicio, fin),               
+      247 +            self._validar_aforo(sala, asistentes),            
+      248 +            self._validar_solape(sala, inicio, fin),          
+      249 +            self._validar_limite_reservas(usuario),           
+      250 +        ]                                                     
+      251 +        errores = [mensaje for mensaje in errores if mensaje i
+          +s not None]                                                   
+      252 +        if errores:                                           
+      253 +            raise ErrorReserva(errores)                       
+      254 +                                                              
+      255 +        reserva = Reserva(                                    
+      256 +            usuario_id=usuario.id,                            
+      257 +            sala_id=sala.id,                                  
+      258 +            inicio=inicio,                                    
+      259 +            fin=fin,                                          
+      260 +            asistentes=asistentes,                            
+      261 +            motivo=motivo,                                    
+      262 +            estado=ESTADO_ACTIVA,                             
+      263 +            creada_en=self._ahora(),                          
+      264 +        )                                                     
+      265 +        db.session.add(reserva)                               
+      266 +        db.session.commit()                                   
+      267 +        return reserva                                        
+      268 +                                                              
+      269 +    def cancelar_reserva(self, reserva, usuario):             
+      270 +        """Cancela una reserva sin borrarla (pasa a estado "ca
+          +ncelada").                                                    
+      271 +                                                              
+      272 +        - El socio solo puede cancelar sus propias reservas y 
+          +con al menos                                                  
+      273 +          24 h de antelación (RN-07); así tampoco puede cancel
+          +ar reservas                                                   
+      274 +          en curso ni pasadas.                                
+      275 +        - El admin puede cancelar cualquier reserva activa que
+          + no haya                                                      
+      276 +          terminado (decisión 9).                             
+      277 +        Guarda cancelada_en y cancelada_por_id, y devuelve la 
+          +reserva.                                                      
+      278 +        """                                                   
+      279 +        if reserva.estado != ESTADO_ACTIVA:                   
+      280 +            raise ErrorReserva(["La reserva ya está cancelada"
+          +])                                                            
+      281 +                                                              
+      282 +        ahora = self._ahora()                                 
+      283 +        if usuario.es_admin:                                  
+      284 +            if reserva.fin <= ahora:                          
+      285 +                raise ErrorReserva(                           
+      286 +                    ["No se puede cancelar una reserva que ya 
+          +ha terminado"]                                                
+      287 +                )                                             
+      288 +        else:                                                 
+      289 +            if reserva.usuario_id != usuario.id:              
+      290 +                raise ErrorReserva(                           
+      291 +                    ["Solo puedes cancelar tus propias reserva
+          +s"]                                                           
+      292 +                )                                             
+      293 +            error = self._validar_antelacion(reserva, accion="
+          +cancelar")                                                    
+      294 +            if error is not None:                             
+      295 +                raise ErrorReserva([error])                   
+      296 +                                                              
+      297 +        reserva.estado = ESTADO_CANCELADA                     
+      298 +        reserva.cancelada_en = ahora                          
+      299 +        reserva.cancelada_por_id = usuario.id                 
+      300 +        db.session.commit()                                   
+      301 +        return reserva                                        
+      302 +                                                              
+      303 +    def consultar_ocupacion(self, sala, dia):                 
+      304 +        """Devuelve las reservas activas de la sala en el día 
+          +indicado.                                                     
+      305 +                                                              
+      306 +        dia es un date (o un datetime, del que se toma la fech
+          +a). Se                                                        
+      307 +        incluyen las reservas que ocupan alguna parte de ese d
+          +ía, ordenadas                                                 
+      308 +        por hora de inicio.                                   
+      309 +        """                                                   
+      310 +        if isinstance(dia, datetime):                         
+      311 +            dia = dia.date()                                  
+      312 +        inicio_dia = datetime.combine(dia, time.min)          
+      313 +        fin_dia = inicio_dia + timedelta(days=1)              
+      314 +                                                              
+      315 +        consulta = (                                          
+      316 +            db.select(Reserva)                                
+      317 +            .where(                                           
+      318 +                Reserva.sala_id == sala.id,                   
+      319 +                Reserva.estado == ESTADO_ACTIVA,              
+      320 +                Reserva.inicio < fin_dia,                     
+      321 +                Reserva.fin > inicio_dia,                     
+      322 +            )                                                 
+      323 +            .order_by(Reserva.inicio)                         
+      324 +        )                                                     
+      325 +        return list(db.session.scalars(consulta))             
+
+● He añadido a reserva_service.py (app/services/reserva_service.py) RN-06, RN-07
+  y RN-08, y los métodos públicos crear_reserva, cancelar_reserva y
+  consultar_ocupacion. No he ejecutado nada ni tocado otros archivos.
+
+  Necesitan tu aprobación:
+  1. Mensajes que no están en el diseño. Los he inventado yo; dime si los cambio
+     o si los añadimos a §5.1:
+     - "La reserva ya está cancelada"
+     - "Solo puedes cancelar tus propias reservas"
+     - "No se puede cancelar una reserva que ya ha terminado" (caso del admin)
+  2. Cambio pequeño en código que ya existía. En _validar_duracion he sacado dos
+     mensajes a las constantes MSG_FIN_NO_POSTERIOR y MSG_MINUTOS. Así
+     crear_reserva puede reconocer los errores de formato. El comportamiento no
+     cambia.
+
+  Otras decisiones:
+  - _validar_antelacion(reserva, accion): recibe accion ("cancelar" o
+    "modificar") porque la tabla tiene un mensaje para cada caso.
+  - crear_reserva: guarda creada_en con la hora del servicio, para que los tests
+    sean reproducibles. No valida la longitud del motivo (3–200 caracteres),
+    porque eso lo hace el formulario.
+  - Admin: cuando cancela, nunca pasa por RN-07, tampoco si la reserva es suya.
+  - consultar_ocupacion: acepta un date o un datetime y devuelve las reservas
+    activas que ocupan parte de ese día.
+
+  Qué probar: la cancelación con exactamente 24 h (se permite) y con 23 h 59 min
+  (se rechaza), la 4.ª reserva de un socio frente a la del admin, y un
+  formulario con fin anterior al inicio y aforo superado a la vez: solo debe
+  salir el error del fin.
+
+> si a todo
+
+● Hecho: quedan aprobados los tres mensajes nuevos de cancelación, el cambio a
+  constantes en _validar_duracion y el resto de decisiones. No he tocado ningún
+  archivo más.
+
+  Algo pendiente: estos tres mensajes de cancelación todavía no figuran en
+  docs/diseno.md:
+  - "La reserva ya está cancelada"
+  - "Solo puedes cancelar tus propias reservas"
+  - "No se puede cancelar una reserva que ya ha terminado"
+
+  No he editado el diseño porque esta petición no lo incluía. Si quieres, en una
+  petición aparte puedo añadirlos a §5.1 o como decisión nueva en §11, para que
+  diseño y código coincidan.
+
+  Qué revisar: que reserva_service.py (app/services/reserva_service.py) quede
+  como en el último diff. Después puedes seguir con los casos límite que te
+  indiqué: 24 h exactas, la 4.ª reserva de un socio y un error de formato junto
+  con otros errores.
