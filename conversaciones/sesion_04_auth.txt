@@ -1,0 +1,329 @@
+
+> Tarea única: crea app/templates/base.html con Bootstrap 5 (CDN), lang="es" y
+  meta viewport. Barra de navegación "ReservaSalas": con sesión, enlaces a
+  salas.listado ("Salas"), reservas.mis_reservas ("Mis reservas"), y solo si
+  current_user.es_admin, a admin.salas ("Gestionar salas") y admin.reservas
+  ("Todas las reservas"); el nombre del usuario y auth.logout. Sin sesión, solo
+  auth.login. Zona de mensajes flash con las categorías como clases de alerta
+  de Bootstrap. Bloques title y content. No crees otras plantillas ni toques
+  archivos Python. No ejecutes comandos.
+
+  Searched for 3 patterns, read 1 file (ctrl+o to expand)
+
+● Write(app\templates\base.html)
+  ⎿  Wrote 92 lines to app\templates\base.html
+       1 <!doctype html>
+       2 <html lang="es">
+       3 <head>
+       4     <meta charset="utf-8">
+       5     <meta name="viewport" content="width=device-width, initial-s
+         cale=1">
+       6     <title>{% block title %}ReservaSalas{% endblock %}</title>
+       7     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dis
+         t/css/bootstrap.min.css"
+       8           rel="stylesheet"
+     … +84 lines (ctrl+o to expand)
+
+● He creado app/templates/base.html: Bootstrap 5.3.3 desde el CDN, lang="es" y
+  meta viewport. La barra de navegación tiene los enlaces que pediste según haya
+  sesión o no y según es_admin. También incluye los bloques title y content y
+  la zona de mensajes flash. No he ejecutado nada, y la plantilla todavía no se
+  ha visto en un navegador.
+
+  Hay tres cosas que no pediste y que deberías revisar:
+  - Traducción de categorías flash: la categoría por defecto de flash()
+    (message) se muestra como alerta info, y error como danger. Las demás
+    categorías (success, warning…) se usan tal cual como clase de alerta. Si
+    prefieres usar solo las categorías de Bootstrap en todo el código, se puede
+    quitar.
+  - Enlace del título: "ReservaSalas" lleva a salas.listado si hay sesión y a
+    auth.login si no la hay.
+  - es_admin sin paréntesis: lo uso como current_user.es_admin, porque en
+    app/models.py:72 (app/models.py#L72) es una @property. El nombre que se
+    muestra sale de current_user.nombre.
+
+  Para probarla, la plantilla necesita que existan los blueprints auth, salas,
+  reservas y admin con esas rutas. Si falta alguno, url_for dará un BuildError.
+  Cuando los tengas, comprueba la barra con un usuario normal, con un
+  administrador y sin sesión, y lanza un flash() para ver los colores. Si los
+  estilos no cargan, revisa los hashes integrity del CDN.
+
+> Tarea única: crea app/forms.py con los formularios Flask-WTF de la app, con
+  mensajes en español y las longitudes de la decisión 17:
+  - LoginForm: email (obligatorio, ≤120, formato básico con Regexp, sin el
+  validador Email() porque no instalamos email-validator) y password.
+  - FiltroSalasForm (GET, sin CSRF): aforo mínimo opcional y equipamientos
+  (casillas múltiples).
+  - ReservaForm: fecha, hora de inicio y hora de fin como desplegables de 08:00
+  a 20:00 en pasos de 30 min (decisión 5), asistentes (entero) y motivo
+  (3–200). Solo validación de formato: las reglas RN las comprueba
+  ReservaService.
+  - SalaForm: nombre (2–60), aforo (1–50), descripción opcional (≤500) y
+  equipamientos (casillas múltiples).
+    No ejecutes comandos ni toques otros archivos.
+
+  Searched for 1 pattern, read 3 files (ctrl+o to expand)
+
+● Write(app\forms.py)
+  ⎿  Wrote 221 lines to app\forms.py
+       1 """Formularios Flask-WTF de ReservaSalas.
+       2
+       3 Los formularios solo validan el formato de los datos (obligatori
+         os, longitudes
+       4 y rangos de docs/diseno.md, §11, decisión 17). Las reglas de neg
+         ocio
+       5 (RN-01..RN-08) las comprueba ReservaService.
+       6
+       7 Las opciones de equipamiento no se cargan aquí: la vista debe re
+         llenar
+     … +214 lines (ctrl+o to expand)
+
+● He creado app/forms.py con los cuatro formularios. Los mensajes están en
+  español y las longitudes son las de la decisión 17. No he ejecutado nada, así
+  que no se ha probado.
+
+  Lo que tienes que saber para usarlo:
+  - Hay que hacer dos cosas en las vistas. Las casillas de equipamiento
+    (CasillasMultiplesField, en FiltroSalasForm y SalaForm) empiezan vacías:
+    rellena form.equipamientos.choices con pares (id, nombre) antes de validar o
+    mostrar el formulario. Además, FiltroSalasForm llega por GET, así que hay
+    que crearlo con FiltroSalasForm(formdata=request.args).
+  - Las horas llegan como time. hora_inicio y hora_fin van de 08:00 a 20:00 cada
+    30 min y devuelven un objeto time, no texto. fecha devuelve un date. Así,
+    la vista o ReservaService pueden juntarlos directamente.
+
+  Hay unas cuantas cosas que no estaban en la petición y que deberías revisar:
+  - Base común FormularioBase: Flask-WTF solo traduce sus mensajes internos si
+    está instalado Flask-Babel. Sin esto, mensajes como "Not a valid integer
+    value" saldrían en inglés. La base usa las traducciones al español que ya
+    trae WTForms, sin añadir dependencias.
+  - Contraseña en el login: solo es obligatoria. No le he puesto el mínimo de 8,
+    que tiene sentido al crear contraseñas, no al iniciar sesión. Si quieres
+    aplicarlo también aquí, se añade.
+  - Email: se quitan los espacios y se pasa a minúsculas. En los textos (motivo,
+    nombre, descripción) solo se quitan los espacios del principio y del final.
+  - Mínimos que no venían en la petición: asistentes debe ser al menos 1, y el
+    aforo mínimo del filtro va de 1 a 50.
+  - Botones: cada formulario lleva un SubmitField.
+  - Lo que queda fuera del formulario: que el nombre de sala sea único hay que
+    comprobarlo en la vista, porque necesita consultar la BD. La sala de la
+    reserva tampoco va en el formulario; doy por hecho que llegará en la URL.
+
+  Para probarlo, crea cada formulario desde el contexto de la app (por ejemplo
+  con app.test_request_context()). Envía un email mal formado, un motivo de 2
+  caracteres y un aforo de 0, y comprueba que los mensajes salen en español.
+
+> Tarea única: crea app/blueprints/__init__.py (vacío), el blueprint auth en
+  app/blueprints/auth.py y app/templates/auth/login.html:
+  - /login: si ya hay sesión, redirige a salas.listado; busca el email sin
+  distinguir mayúsculas; si falla, muestra un mensaje genérico "Email o
+  contraseña incorrectos"; si activo es False, "Cuenta desactivada"; si va
+  bien, login_user y redirige a next solo si es una ruta interna (evita
+  redirecciones abiertas), o a salas.listado.
+  - /logout con @login_required y el mensaje "Sesión cerrada".
+  - La plantilla extiende base.html, incluye el token CSRF y muestra los
+  errores bajo cada campo.
+    No registres el blueprint todavía. No ejecutes comandos.
+
+  Read 2 files (ctrl+o to expand)
+
+● Write(app\blueprints\__init__.py)
+  ⎿  Wrote 1 line to app\blueprints\__init__.py
+      1 (No content)
+
+● Write(app\blueprints\auth.py)
+  ⎿  Wrote 65 lines to app\blueprints\auth.py
+       1 """Blueprint auth: inicio y cierre de sesión (RF-01)."""
+       2
+       3 from urllib.parse import urlsplit
+       4
+       5 from flask import Blueprint, flash, redirect, render_template, r
+         equest, url_for
+       6 from flask_login import current_user, login_required, login_user
+         , logout_user
+       7 from sqlalchemy import func
+       8
+     … +57 lines (ctrl+o to expand)
+
+● Write(app\templates\auth\login.html)
+  ⎿  Wrote 31 lines to app\templates\auth\login.html
+       1 {% extends "base.html" %}
+       2
+       3 {% block title %}Iniciar sesión · ReservaSalas{% endblock %}
+       4
+       5 {% block content %}
+       6 <div class="row justify-content-center">
+       7     <div class="col-md-6 col-lg-4">
+       8         <h1 class="h3 mb-4">Iniciar sesión</h1>
+       9
+      10         <form method="post" novalidate>
+     … +21 lines (ctrl+o to expand)
+
+● He creado los tres archivos que pediste. El blueprint no está registrado y no
+  he ejecutado nada, así que nada de esto se ha probado todavía.
+
+  - app/blueprints/init.py (app/blueprints/__init__.py): vacío.
+  - app/blueprints/auth.py: el blueprint auth (variable bp) con /login y
+    /logout.
+    - Si ya hay sesión, /login redirige a salas.listado.
+    - El email se busca sin distinguir mayúsculas: el formulario ya lo pasa a
+      minúsculas y la consulta compara con func.lower(Usuario.email).
+    - "Cuenta desactivada" solo aparece si la contraseña es correcta. Así,
+      alguien que no la sepa no puede averiguar si una cuenta existe o está
+      desactivada.
+    - next solo se usa si es una ruta interna (empieza por /, sin dominio, sin
+      // ni \). Si no lo es, se redirige a salas.listado.
+    - /logout exige sesión, muestra "Sesión cerrada" y redirige al login.
+  - app/templates/auth/login.html: extiende base.html, incluye form.csrf_token y
+    muestra los errores de cada campo debajo de él, con las clases
+    is-invalid/invalid-feedback de Bootstrap. Lleva novalidate para que se vean
+    los mensajes del servidor y no los del navegador.
+
+  Dos cosas que conviene saber:
+  - /logout funciona por GET porque base.html usa un enlace. Es lo habitual en
+    un prototipo, pero un cierre de sesión por POST con CSRF sería más seguro.
+    Si lo quieres, hay que cambiar también la plantilla base.
+  - Si el token CSRF falla (por ejemplo, porque la sesión ha caducado), el
+    formulario se vuelve a mostrar sin ningún mensaje, porque la plantilla no
+    muestra los errores del token.
+
+  Para probarlo, primero hay que registrar bp, y base.html necesita que existan
+  las rutas salas.*, reservas.* y admin.*. Después, prueba con los usuarios del
+  seed: email en mayúsculas, contraseña errónea, un usuario con activo=False, y
+  next=https://otro.com frente a next=/salas.
+
+> Tarea única: para que la navegación funcione ya, crea los blueprints salas
+  (app/blueprints/salas.py), reservas (app/blueprints/reservas.py) y admin
+  (app/blueprints/admin.py), cada uno solo con las rutas provisionales que
+  enlaza base.html (salas.listado, reservas.mis_reservas, admin.salas,
+  admin.reservas), con @login_required (y solo admin en admin) y que muestren
+  "En construcción" con base.html. Registra los 4 blueprints en la factory y
+  haz que / redirija a salas.listado. Las rutas de admin deben devolver 403 a
+  un socio. No ejecutes comandos.
+
+● Write(app\blueprints\salas.py)
+  ⎿  Wrote 26 lines to app\blueprints\salas.py
+      1 """Blueprint salas: listado, filtro y ocupación de salas (RF-02,
+        RF-03).
+      2
+      3 De momento solo contiene la ruta provisional que enlaza base.html
+        .
+      4 """
+      5
+      6 from flask import Blueprint, render_template_string
+      7 from flask_login import login_required
+      8
+     … +18 lines (ctrl+o to expand)
+
+● Write(app\blueprints\reservas.py)
+  ⎿  Wrote 29 lines to app\blueprints\reservas.py
+       1 """Blueprint reservas: alta, modificación, cancelación y consult
+         a de las
+       2 reservas del usuario (RF-04 a RF-07).
+       3
+       4 De momento solo contiene la ruta provisional que enlaza base.htm
+         l.
+       5 """
+       6
+       7 from flask import Blueprint, render_template_string
+       8 from flask_login import login_required
+     … +21 lines (ctrl+o to expand)
+
+● Write(app\blueprints\admin.py)
+  ⎿  Wrote 57 lines to app\blueprints\admin.py
+       1 """Blueprint admin: gestión de salas y de todas las reservas (RF
+         -08 a RF-10).
+       2
+       3 Todas sus rutas exigen sesión y rol de administrador; un socio r
+         ecibe 403.
+       4 De momento solo contiene las rutas provisionales que enlaza base
+         .html.
+       5 """
+       6
+       7 from functools import wraps
+     … +50 lines (ctrl+o to expand)
+
+● Update(app\__init__.py)
+  ⎿  Added 1 line, removed 1 line
+      2 
+      3  import os
+      4 
+      5 -from flask import Flask                                         
+      5 +from flask import Flask, redirect, url_for                      
+      6 
+      7  from app.config import RUTA_BD, Config
+      8  from app.extensions import csrf, db, login_manager
+
+● Update(app\__init__.py)
+  ⎿  Added 17 lines, removed 3 lines
+      28      os.makedirs(app.instance_path, exist_ok=True)
+      29 
+      30      _inicializar_extensiones(app)
+      31 +    _registrar_blueprints(app)                                 
+      32 
+      32 -    # Ruta temporal: se sustituirá cuando existan los blueprint
+         -s.                                                             
+      33      @app.route("/")
+      34      def inicio():
+      35 -        """Comprueba que el esqueleto de la aplicación funciona
+         -."""                                                           
+      36 -        return "ReservaSalas: esqueleto funcionando"           
+      35 +        """Página de inicio: redirige al listado de salas."""  
+      36 +        return redirect(url_for("salas.listado"))              
+      37 
+      38      return app
+      39 
+      40 
+      41 +def _registrar_blueprints(app):                                
+      42 +    """Registra los blueprints de la aplicación.               
+      43 +                                                               
+      44 +    Se importan aquí dentro para evitar importaciones circulare
+         +s con                                                          
+      45 +    app/__init__.py.                                           
+      46 +    """                                                        
+      47 +    from app.blueprints import admin, auth, reservas, salas    
+      48 +                                                               
+      49 +    app.register_blueprint(auth.bp)                            
+      50 +    app.register_blueprint(salas.bp)                           
+      51 +    app.register_blueprint(reservas.bp)                        
+      52 +    app.register_blueprint(admin.bp)                           
+      53 +                                                               
+      54 +                                                               
+      55  def _inicializar_extensiones(app):
+      56      """Asocia las extensiones de Flask a la aplicación."""
+      57      db.init_app(app)
+
+● He creado los tres blueprints con sus rutas provisionales, he registrado los
+  cuatro en la factory y / ya redirige a salas.listado. No he ejecutado nada,
+  así que todavía no se ha probado.
+
+  ┌───────────────────────┬────────────────────────┬─────────────────────────┐
+  │       Endpoint        │          URL           │         Acceso          │
+  ├───────────────────────┼────────────────────────┼─────────────────────────┤
+  │ salas.listado         │ /salas/                │ con sesión              │
+  ├───────────────────────┼────────────────────────┼─────────────────────────┤
+  │ reservas.mis_reservas │ /reservas/mis-reservas │ con sesión              │
+  ├───────────────────────┼────────────────────────┼─────────────────────────┤
+  │ admin.salas           │ /admin/salas           │ con sesión y solo admin │
+  ├───────────────────────┼────────────────────────┼─────────────────────────┤
+  │ admin.reservas        │ /admin/reservas        │ con sesión y solo admin │
+  └───────────────────────┴────────────────────────┴─────────────────────────┘
+
+  - Archivos de los blueprints: salas.py (app/blueprints/salas.py), reservas.py
+    (app/blueprints/reservas.py) y admin.py (app/blueprints/admin.py).
+  - "En construcción": para no crear plantillas que no pediste, cada blueprint
+    lleva una pequeña plantilla en texto que extiende base.html y se muestra con
+    render_template_string. Ese texto está repetido en los tres archivos;
+    desaparecerá cuando se hagan las pantallas de verdad.
+  - Solo admin: en admin.py (app/blueprints/admin.py) he creado el decorador
+    admin_requerido, que devuelve 403 si current_user.es_admin es falso. Va
+    debajo de @login_required, así que alguien sin sesión va al login y un socio
+    recibe 403. La página 403 es la de Flask por defecto, en inglés.
+  - Factory (app/init.py (app/__init__.py)): he añadido _registrar_blueprints,
+    que importa los blueprints dentro de la función para evitar importaciones
+    circulares. La ruta temporal de / ha pasado a ser una redirección.
+
+  Para probarlo, arranca la app y sin sesión entra en /: debería llevarte al
+  login. Inicia sesión con Ana y comprueba que no ve los enlaces de admin y que
+  /admin/salas devuelve 403. Después repite con admin@coworking.test: debería
+  ver los cuatro enlaces y entrar en todas las páginas.
