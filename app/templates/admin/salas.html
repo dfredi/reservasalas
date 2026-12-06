@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}Gestionar salas · ReservaSalas{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Gestionar salas</h1>
+    <a href="{{ url_for('admin.nueva_sala') }}" class="btn btn-primary">Nueva sala</a>
+</div>
+
+{% if salas %}
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Aforo</th>
+                    <th scope="col">Equipamiento</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sala in salas %}
+                    <tr{% if not sala.activa %} class="text-muted"{% endif %}>
+                        <td>
+                            <a href="{{ url_for('salas.detalle', sala_id=sala.id) }}">{{ sala.nombre }}</a>
+                        </td>
+                        <td>{{ sala.aforo }}</td>
+                        <td>
+                            {% for equipamiento in sala.equipamientos | sort(attribute="nombre") %}
+                                <span class="badge text-bg-secondary">{{ equipamiento.nombre }}</span>
+                            {% else %}
+                                <span class="text-muted">Sin equipamiento</span>
+                            {% endfor %}
+                        </td>
+                        <td>
+                            {% if sala.activa %}
+                                <span class="badge text-bg-success">Activa</span>
+                            {% else %}
+                                <span class="badge text-bg-secondary">Inactiva</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a href="{{ url_for('admin.editar_sala', sala_id=sala.id) }}"
+                               class="btn btn-sm btn-outline-primary">Editar</a>
+                            {% if sala.activa %}
+                                <form method="post" class="d-inline"
+                                      action="{{ url_for('admin.desactivar_sala', sala_id=sala.id) }}"
+                                      onsubmit="return confirm('¿Desactivar la sala «{{ sala.nombre }}»? Sus reservas futuras se mantendrán.');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Desactivar</button>
+                                </form>
+                            {% else %}
+                                <form method="post" class="d-inline"
+                                      action="{{ url_for('admin.reactivar_sala', sala_id=sala.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-success">Reactivar</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="alert alert-info">Todavía no hay salas. Crea la primera con «Nueva sala».</div>
+{% endif %}
+{% endblock %}

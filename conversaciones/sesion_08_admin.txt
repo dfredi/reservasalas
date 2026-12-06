@@ -1,0 +1,633 @@
+
+> Tarea única: en app/blueprints/admin.py, sustituye admin.salas por la gestión
+  real de salas: listado de todas (activas e inactivas), alta y edición con
+  SalaForm (nombre único: si se repite, error en el campo) y botones POST para
+  desactivar y reactivar (nunca borrar; decisión 11). Todas las rutas, solo
+  para admin (403 a socios). Crea las plantillas en app/templates/admin/. No
+  ejecutes comandos ni toques otros archivos.
+
+  Searched for 3 patterns, read 8 files (ctrl+o to expand)
+
+● Mantengo el endpoint admin.salas como listado para no tocar base.html.
+
+● Update(app\blueprints\admin.py)
+  ⎿  Added 20 lines, removed 2 lines
+       1  """Blueprint admin: gestión de salas y de todas las reservas (R
+          F-08 a RF-10).
+       2 
+       3  Todas sus rutas exigen sesión y rol de administrador; un socio
+          recibe 403.
+       4 -De momento solo contiene las rutas provisionales que enlaza bas
+         -e.html.                                                        
+       4 +De momento contiene la gestión de salas (RF-08) y la ruta provi
+         +sional de                                                      
+       5 +"Todas las reservas".                                          
+       6  """
+       7 
+       8  from functools import wraps
+       9 
+       9 -from flask import Blueprint, abort, render_template_string     
+      10 +from flask import (                                            
+      11 +    Blueprint,                                                 
+      12 +    abort,                                                     
+      13 +    flash,                                                     
+      14 +    redirect,                                                  
+      15 +    render_template,                                           
+      16 +    render_template_string,                                    
+      17 +    url_for,                                                   
+      18 +)                                                              
+      19  from flask_login import current_user, login_required
+      20 +from sqlalchemy import func                                    
+      21 +from sqlalchemy.exc import IntegrityError                      
+      22 +from sqlalchemy.orm import selectinload                        
+      23 
+      24 +from app.extensions import db                                  
+      25 +from app.forms import SalaForm                                 
+      26 +from app.models import Equipamiento, Sala                      
+      27 +                                                               
+      28  bp = Blueprint("admin", __name__, url_prefix="/admin")
+      29 
+      30 +MENSAJE_NOMBRE_REPETIDO = "Ya existe una sala con ese nombre." 
+      31 +                                                               
+      32  # Plantilla provisional mientras no existan las pantallas defin
+          itivas.
+      33  PLANTILLA_EN_CONSTRUCCION = """
+      34  {% extends "base.html" %}
+
+● Update(app\blueprints\admin.py)
+  ⎿  Added 137 lines, removed 4 lines
+       55      return envoltura
+       56 
+       57 
+       58 +def _cargar_opciones_equipamiento(form):                      
+       59 +    """Rellena las casillas de equipamiento del formulario con
+          + el catálogo."""                                              
+       60 +    equipamientos = db.session.scalars(                       
+       61 +        db.select(Equipamiento).order_by(Equipamiento.nombre) 
+       62 +    ).all()                                                   
+       63 +    form.equipamientos.choices = [(e.id, e.nombre) for e in eq
+          +uipamientos]                                                  
+       64 +                                                              
+       65 +                                                              
+       66 +def _nombre_repetido(nombre, sala_id=None):                   
+       67 +    """Indica si ya hay otra sala con ese nombre (sin distingu
+          +ir mayúsculas).                                               
+       68 +                                                              
+       69 +    sala_id es la sala que se está editando, que se excluye de
+          + la búsqueda.                                                 
+       70 +    """                                                       
+       71 +    consulta = db.select(Sala.id).where(                      
+       72 +        func.lower(Sala.nombre) == nombre.lower()             
+       73 +    )                                                         
+       74 +    if sala_id is not None:                                   
+       75 +        consulta = consulta.where(Sala.id != sala_id)         
+       76 +    return db.session.scalars(consulta).first() is not None   
+       77 +                                                              
+       78 +                                                              
+       79 +def _guardar_sala(form, sala):                                
+       80 +    """Copia los datos del formulario en la sala y la guarda. 
+       81 +                                                              
+       82 +    Devuelve True si se ha guardado. Si el nombre está repetid
+          +o, añade el                                                   
+       83 +    error al campo nombre y devuelve False.                   
+       84 +    """                                                       
+       85 +    if _nombre_repetido(form.nombre.data, sala.id):           
+       86 +        form.nombre.errors.append(MENSAJE_NOMBRE_REPETIDO)    
+       87 +        return False                                          
+       88 +                                                              
+       89 +    sala.nombre = form.nombre.data                            
+       90 +    sala.aforo = form.aforo.data                              
+       91 +    sala.descripcion = form.descripcion.data or None          
+       92 +    ids = form.equipamientos.data or []                       
+       93 +    sala.equipamientos = (                                    
+       94 +        db.session.scalars(                                   
+       95 +            db.select(Equipamiento).where(Equipamiento.id.in_(
+          +ids))                                                         
+       96 +        ).all()                                               
+       97 +        if ids                                                
+       98 +        else []                                               
+       99 +    )                                                         
+      100 +                                                              
+      101 +    db.session.add(sala)                                      
+      102 +    try:                                                      
+      103 +        db.session.commit()                                   
+      104 +    except IntegrityError:                                    
+      105 +        # Otra petición ha creado el mismo nombre entre la com
+          +probación y                                                   
+      106 +        # el guardado: lo trata igual que un nombre repetido. 
+      107 +        db.session.rollback()                                 
+      108 +        form.nombre.errors.append(MENSAJE_NOMBRE_REPETIDO)    
+      109 +        return False                                          
+      110 +    return True                                               
+      111 +                                                              
+      112 +                                                              
+      113  @bp.route("/salas")
+      114  @login_required
+      115  @admin_requerido
+      116  def salas():
+       62 -    """Gestión de salas (provisional)."""                     
+       63 -    return render_template_string(                            
+       64 -        PLANTILLA_EN_CONSTRUCCION, titulo="Gestionar salas"   
+       65 -    )                                                         
+      117 +    """Listado de todas las salas, activas e inactivas (RF-08)
+          +."""                                                          
+      118 +    todas = db.session.scalars(                               
+      119 +        db.select(Sala)                                       
+      120 +        .options(selectinload(Sala.equipamientos))            
+      121 +        .order_by(Sala.activa.desc(), Sala.nombre)            
+      122 +    ).all()                                                   
+      123 +    return render_template("admin/salas.html", salas=todas)   
+      124 
+      125 
+      126 +@bp.route("/salas/nueva", methods=["GET", "POST"])            
+      127 +@login_required                                               
+      128 +@admin_requerido                                              
+      129 +def nueva_sala():                                             
+      130 +    """Alta de una sala con SalaForm (RF-08). La sala se crea 
+          +activa."""                                                    
+      131 +    form = SalaForm()                                         
+      132 +    _cargar_opciones_equipamiento(form)                       
+      133 +                                                              
+      134 +    if form.validate_on_submit():                             
+      135 +        sala = Sala(activa=True)                              
+      136 +        if _guardar_sala(form, sala):                         
+      137 +            flash(f"Sala «{sala.nombre}» creada correctamente.
+          +", "success")                                                 
+      138 +            return redirect(url_for("admin.salas"))           
+      139 +                                                              
+      140 +    return render_template("admin/sala_form.html", form=form, 
+          +sala=None)                                                    
+      141 +                                                              
+      142 +                                                              
+      143 +@bp.route("/salas/<int:sala_id>/editar", methods=["GET", "POST
+          +"])                                                           
+      144 +@login_required                                               
+      145 +@admin_requerido                                              
+      146 +def editar_sala(sala_id):                                     
+      147 +    """Edición de una sala existente, activa o no (RF-08).""" 
+      148 +    sala = db.get_or_404(Sala, sala_id)                       
+      149 +    form = SalaForm(obj=sala)                                 
+      150 +    _cargar_opciones_equipamiento(form)                       
+      151 +                                                              
+      152 +    if not form.is_submitted():                               
+      153 +        # obj=sala carga objetos Equipamiento; las casillas ne
+          +cesitan ids.                                                  
+      154 +        form.equipamientos.data = [e.id for e in sala.equipami
+          +entos]                                                        
+      155 +                                                              
+      156 +    if form.validate_on_submit():                             
+      157 +        if _guardar_sala(form, sala):                         
+      158 +            flash(f"Sala «{sala.nombre}» actualizada correctam
+          +ente.", "success")                                            
+      159 +            return redirect(url_for("admin.salas"))           
+      160 +                                                              
+      161 +    return render_template("admin/sala_form.html", form=form, 
+          +sala=sala)                                                    
+      162 +                                                              
+      163 +                                                              
+      164 +@bp.route("/salas/<int:sala_id>/desactivar", methods=["POST"])
+      165 +@login_required                                               
+      166 +@admin_requerido                                              
+      167 +def desactivar_sala(sala_id):                                 
+      168 +    """Desactiva una sala; nunca se borra (decisión 11).      
+      169 +                                                              
+      170 +    Sus reservas futuras se mantienen y RN-08 impide crear otr
+          +as nuevas.                                                    
+      171 +    """                                                       
+      172 +    sala = db.get_or_404(Sala, sala_id)                       
+      173 +    if not sala.activa:                                       
+      174 +        flash(f"La sala «{sala.nombre}» ya estaba desactivada.
+          +", "info")                                                    
+      175 +    else:                                                     
+      176 +        sala.activa = False                                   
+      177 +        db.session.commit()                                   
+      178 +        flash(                                                
+      179 +            f"Sala «{sala.nombre}» desactivada. Sus reservas f
+          +uturas se "                                                   
+      180 +            "mantienen; puedes cancelarlas desde «Todas las re
+          +servas».",                                                    
+      181 +            "success",                                        
+      182 +        )                                                     
+      183 +    return redirect(url_for("admin.salas"))                   
+      184 +                                                              
+      185 +                                                              
+      186 +@bp.route("/salas/<int:sala_id>/reactivar", methods=["POST"]) 
+      187 +@login_required                                               
+      188 +@admin_requerido                                              
+      189 +def reactivar_sala(sala_id):                                  
+      190 +    """Vuelve a activar una sala desactivada (decisión 11)."""
+      191 +    sala = db.get_or_404(Sala, sala_id)                       
+      192 +    if sala.activa:                                           
+      193 +        flash(f"La sala «{sala.nombre}» ya estaba activa.", "i
+          +nfo")                                                         
+      194 +    else:                                                     
+      195 +        sala.activa = True                                    
+      196 +        db.session.commit()                                   
+      197 +        flash(f"Sala «{sala.nombre}» reactivada.", "success") 
+      198 +    return redirect(url_for("admin.salas"))                   
+      199 +                                                              
+      200 +                                                              
+      201  @bp.route("/reservas")
+      202  @login_required
+      203  @admin_requerido
+
+● Ahora las plantillas.
+
+● Write(app\templates\admin\salas.html)
+  ⎿  Wrote 70 lines to app\templates\admin\salas.html
+      1 {% extends "base.html" %}
+      2
+      3 {% block title %}Gestionar salas · ReservaSalas{% endblock %}
+      4
+      5 {% block content %}
+      6 <div class="d-flex justify-content-between align-items-center mb-
+        3">
+      7     <h1 class="h3 mb-0">Gestionar salas</h1>
+      8     <a href="{{ url_for('admin.nueva_sala') }}" class="btn btn-pr
+        imary">Nueva sala</a>
+     … +62 lines (ctrl+o to expand)
+
+● Write(app\templates\admin\sala_form.html)
+  ⎿  Wrote 74 lines to app\templates\admin\sala_form.html
+      1 {% extends "base.html" %}
+      2
+      3 {% if sala %}
+      4     {% set titulo = "Editar sala" %}
+      5 {% else %}
+      6     {% set titulo = "Nueva sala" %}
+      7 {% endif %}
+      8
+      9 {% block title %}{{ titulo }} · ReservaSalas{% endblock %}
+     … +65 lines (ctrl+o to expand)
+
+● Simplifico un par de set de Jinja para evitar problemas de ámbito:
+
+● Update(app\templates\admin\sala_form.html)
+  ⎿  Added 1 line, removed 5 lines
+       1  {% extends "base.html" %}
+       2 
+       3 -{% if sala %}                                                  
+       4 -    {% set titulo = "Editar sala" %}                           
+       5 -{% else %}                                                     
+       6 -    {% set titulo = "Nueva sala" %}                            
+       7 -{% endif %}                                                    
+       3 +{% set titulo = "Editar sala" if sala else "Nueva sala" %}     
+       4 
+       5  {% block title %}{{ titulo }} · ReservaSalas{% endblock %}
+       6 
+
+● Update(app\templates\admin\sala_form.html)
+  ⎿  Added 5 lines, removed 2 lines
+      30              {% for campo in [form.nombre, form.aforo, form.desc
+          ripcion] %}
+      31                  <div class="mb-3">
+      32                      {{ campo.label(class="form-label") }}
+      33 -                    {% set atributos = {"type": "number", "min"
+         -: 1, "max": 50} if campo.name == "aforo" else {} %}            
+      34 -                    {% if campo.name == "descripcion" %}       
+      33 +                    {% if campo.name == "aforo" %}             
+      34 +                        {% set atributos = {"type": "number", "
+         +min": 1, "max": 50} %}                                         
+      35 +                    {% elif campo.name == "descripcion" %}     
+      36                          {% set atributos = {"rows": 3} %}
+      37 +                    {% else %}                                 
+      38 +                        {% set atributos = {} %}               
+      39                      {% endif %}
+      40                      {% if campo.errors %}
+      41                          {{ campo(class="form-control is-invalid
+          ", **atributos) }}
+
+● He cambiado la página de salas de admin: el marcador provisional de
+  admin.salas es ahora la gestión real de salas. No he ejecutado nada; la prueba
+  queda en tus manos.
+
+  Qué hace ahora admin.py (app/blueprints/admin.py)
+  - Listado (admin.salas): muestra todas las salas, activas e inactivas. Primero
+    salen las activas, por orden alfabético. He mantenido el nombre de la ruta
+    para no tener que tocar base.html.
+  - Alta (admin.nueva_sala) y edición (admin.editar_sala): usan SalaForm, que ya
+    rellena las casillas de equipamiento con el catálogo. Si el nombre está
+    repetido, aparece en el propio campo el error "Ya existe una sala con ese
+    nombre." La comprobación se hace dos veces: antes de guardar y otra vez al
+    guardar, por si dos personas crean la misma sala a la vez. Las salas nuevas
+    se crean activas.
+  - Desactivar y reactivar: solo responden a botones POST con token CSRF y luego
+    vuelven al listado con un mensaje. Nunca se borra una sala (decisión 11) y
+    sus reservas futuras se mantienen.
+  - Permisos: todas las rutas llevan @login_required y @admin_requerido, así que
+    un socio recibe 403.
+  - La plantilla provisional sigue en el archivo porque "Todas las reservas" aún
+    la usa.
+
+  Plantillas nuevas
+  - admin/salas.html (app/templates/admin/salas.html): una tabla con el estado
+    de cada sala y los botones Editar, Desactivar (pide confirmación) o
+    Reactivar.
+  - admin/sala_form.html (app/templates/admin/sala_form.html): un formulario
+    común para alta y edición, con los errores bajo cada campo.
+
+  Decisión que tienes que validar: al comprobar si un nombre está repetido no
+  distingo mayúsculas, así que "Sala A" choca con "sala a". La restricción
+  unique de la base de datos sí las distingue. Si prefieres que se distingan, se
+  cambia en _nombre_repetido.
+
+  Qué probar
+  - Como admin: crear una sala, editarla, intentar repetir un nombre,
+    desactivarla y reactivarla. Comprueba que una sala desactivada desaparece de
+    /salas/ para los socios.
+  - Como socio: entrar en /admin/salas, /admin/salas/nueva y lanzar un POST a
+    /admin/salas/<id>/desactivar. Las tres deben dar 403.
+
+> manten la comparación sin distinguir mayúsculas
+
+● De acuerdo: la comprobación ya no distingue mayúsculas, así que no hay que
+  cambiar nada en el código. La hace _nombre_repetido en admin.py
+  (app/blueprints/admin.py), comparando con func.lower(Sala.nombre) ==
+  nombre.lower(), y su docstring lo explica.
+
+  Como es una decisión de diseño, te propongo apuntarla en docs/diseno.md, en el
+  §11 o en RF-08. Por ejemplo: "el nombre de sala es único sin distinguir
+  mayúsculas". No lo he tocado porque no me lo has pedido; dime si quieres que
+  lo añada.
+
+  Para probarlo, crea una sala "Sala Azul" y luego otra llamada "sala azul".
+  Debe aparecer el error en el campo nombre.
+
+> Tarea única: en app/blueprints/admin.py, sustituye admin.reservas por el
+  listado de todas las reservas de un día (hoy por defecto) con filtro opcional
+  por sala (decisión 21), mostrando titular, sala, horas, estado y quién
+  canceló. Botón POST "Cancelar" para las activas que no hayan terminado,
+  usando ReservaService.cancelar_reserva con el admin (sin límite de 24 h).
+  Plantilla en app/templates/admin/reservas.html. No ejecutes comandos ni
+  toques otros archivos.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Update(app\blueprints\admin.py)
+  ⎿  Added 6 lines, removed 3 lines
+       1  """Blueprint admin: gestión de salas y de todas las reservas (R
+          F-08 a RF-10).
+       2 
+       3  Todas sus rutas exigen sesión y rol de administrador; un socio
+          recibe 403.
+       4 -De momento contiene la gestión de salas (RF-08) y la ruta provi
+         -sional de                                                      
+       5 -"Todas las reservas".                                          
+       4 +Contiene la gestión de salas (RF-08) y el listado de todas las 
+         +reservas                                                       
+       5 +con cancelación por el administrador (RF-10).                  
+       6  """
+       7 
+       8 +from datetime import date, datetime, time, timedelta           
+       9  from functools import wraps
+      10 
+      11  from flask import (
+     ...
+      15      redirect,
+      16      render_template,
+      17      render_template_string,
+      18 +    request,                                                   
+      19      url_for,
+      20  )
+      21  from flask_login import current_user, login_required
+     ...
+      25 
+      26  from app.extensions import db
+      27  from app.forms import SalaForm
+      26 -from app.models import Equipamiento, Sala                      
+      28 +from app.models import ESTADO_ACTIVA, Equipamiento, Reserva, Sa
+         +la                                                             
+      29 +from app.services.reserva_service import ErrorReserva, ReservaS
+         +ervice                                                         
+      30 
+      31  bp = Blueprint("admin", __name__, url_prefix="/admin")
+      32 
+
+● Update(app\blueprints\admin.py)
+  ⎿  Added 96 lines, removed 3 lines
+      201      return redirect(url_for("admin.salas"))
+      202 
+      203 
+      204 +def _leer_filtro_reservas(parametros):                        
+      205 +    """Lee el filtro de RF-10 (decisión 21) de un diccionario 
+          +de parámetros.                                                
+      206 +                                                              
+      207 +    - dia (AAAA-MM-DD): hoy si falta; si no es válido, avisa y
+          + usa hoy.                                                     
+      208 +    - sala_id: opcional; si no es un número o la sala no exist
+          +e, avisa y                                                    
+      209 +      no filtra por sala.                                     
+      210 +    Devuelve la tupla (dia, sala), donde sala puede ser None. 
+      211 +    """                                                       
+      212 +    texto_dia = parametros.get("dia", "")                     
+      213 +    dia = date.today()                                        
+      214 +    if texto_dia:                                             
+      215 +        try:                                                  
+      216 +            dia = date.fromisoformat(texto_dia)               
+      217 +        except ValueError:                                    
+      218 +            flash("La fecha no es válida; se muestra el día de
+          + hoy.", "warning")                                            
+      219 +                                                              
+      220 +    texto_sala = parametros.get("sala_id", "")                
+      221 +    sala = None                                               
+      222 +    if texto_sala:                                            
+      223 +        sala = db.session.get(Sala, int(texto_sala)) if texto_
+          +sala.isdigit() else None                                      
+      224 +        if sala is None:                                      
+      225 +            flash("La sala indicada no existe; se muestran tod
+          +as.", "warning")                                              
+      226 +                                                              
+      227 +    return dia, sala                                          
+      228 +                                                              
+      229 +                                                              
+      230 +def _url_listado_reservas(dia, sala):                         
+      231 +    """URL del listado de reservas conservando el filtro."""  
+      232 +    if sala is None:                                          
+      233 +        return url_for("admin.reservas", dia=dia.isoformat()) 
+      234 +    return url_for("admin.reservas", dia=dia.isoformat(), sala
+          +_id=sala.id)                                                  
+      235 +                                                              
+      236 +                                                              
+      237  @bp.route("/reservas")
+      238  @login_required
+      239  @admin_requerido
+      240  def reservas():
+      208 -    """Listado de todas las reservas (provisional)."""        
+      209 -    return render_template_string(                            
+      210 -        PLANTILLA_EN_CONSTRUCCION, titulo="Todas las reservas"
+      241 +    """Todas las reservas de un día, con filtro opcional por s
+          +ala (RF-10).                                                  
+      242 +                                                              
+      243 +    El filtro llega por GET (?dia=AAAA-MM-DD&sala_id=N, decisi
+          +ón 21). Se                                                    
+      244 +    muestran activas y canceladas, con titular, sala, horas, e
+          +stado y                                                       
+      245 +    quién canceló, ordenadas por hora de inicio y sala.       
+      246 +    """                                                       
+      247 +    dia, sala = _leer_filtro_reservas(request.args)           
+      248 +    inicio_dia = datetime.combine(dia, time.min)              
+      249 +    fin_dia = inicio_dia + timedelta(days=1)                  
+      250 +                                                              
+      251 +    consulta = (                                              
+      252 +        db.select(Reserva)                                    
+      253 +        .join(Reserva.sala)                                   
+      254 +        .where(Reserva.inicio < fin_dia, Reserva.fin > inicio_
+          +dia)                                                          
+      255 +        .options(                                             
+      256 +            selectinload(Reserva.usuario),                    
+      257 +            selectinload(Reserva.sala),                       
+      258 +            selectinload(Reserva.cancelada_por),              
+      259 +        )                                                     
+      260 +        .order_by(Reserva.inicio, Sala.nombre)                
+      261      )
+      262 +    if sala is not None:                                      
+      263 +        consulta = consulta.where(Reserva.sala_id == sala.id) 
+      264 +                                                              
+      265 +    lista = db.session.scalars(consulta).all()                
+      266 +    salas_filtro = db.session.scalars(                        
+      267 +        db.select(Sala).order_by(Sala.nombre)                 
+      268 +    ).all()                                                   
+      269 +                                                              
+      270 +    return render_template(                                   
+      271 +        "admin/reservas.html",                                
+      272 +        reservas=lista,                                       
+      273 +        dia=dia,                                              
+      274 +        dia_anterior=dia - timedelta(days=1),                 
+      275 +        dia_siguiente=dia + timedelta(days=1),                
+      276 +        sala=sala,                                            
+      277 +        salas=salas_filtro,                                   
+      278 +        ahora=datetime.now(),                                 
+      279 +        estado_activa=ESTADO_ACTIVA,                          
+      280 +    )                                                         
+      281 +                                                              
+      282 +                                                              
+      283 +@bp.route("/reservas/<int:reserva_id>/cancelar", methods=["POS
+          +T"])                                                          
+      284 +@login_required                                               
+      285 +@admin_requerido                                              
+      286 +def cancelar_reserva(reserva_id):                             
+      287 +    """Cancela cualquier reserva como administrador (RF-10).  
+      288 +                                                              
+      289 +    Sin el límite de 24 h de RN-07; ReservaService solo impide
+          + cancelar                                                     
+      290 +    reservas ya canceladas o terminadas (decisión 9). Vuelve a
+          +l listado                                                     
+      291 +    con el mismo filtro, que llega en campos ocultos del formu
+          +lario.                                                        
+      292 +    """                                                       
+      293 +    reserva = db.get_or_404(Reserva, reserva_id)              
+      294 +    dia, sala = _leer_filtro_reservas(request.form)           
+      295 +                                                              
+      296 +    try:                                                      
+      297 +        ReservaService().cancelar_reserva(reserva, current_use
+          +r)                                                            
+      298 +    except ErrorReserva as error:                             
+      299 +        for mensaje in error.mensajes:                        
+      300 +            flash(mensaje, "danger")                          
+      301 +    else:                                                     
+      302 +        flash("Reserva cancelada correctamente.", "success")  
+      303 +                                                              
+      304 +    return redirect(_url_listado_reservas(dia, sala))         
+
+● Ajusto dos líneas que superan 79 caracteres (PEP 8):
+
+● Update(app\blueprints\admin.py)
+  ⎿  Added 5 lines, removed 2 lines
+      215          try:
+      216              dia = date.fromisoformat(texto_dia)
+      217          except ValueError:
+      218 -            flash("La fecha no es válida; se muestra el día de
+          - hoy.", "warning")                                            
+      218 +            flash(                                            
+      219 +                "La fecha no es válida; se muestra el día de h
+          +oy.", "warning"                                               
+      220 +            )                                                 
+      221 
+      222      texto_sala = parametros.get("sala_id", "")
+      223      sala = None
+      224      if texto_sala:
+      223 -        sala = db.session.get(Sala, int(texto_sala)) if texto_
+          -sala.isdigit() else None                                      
+      225 +        if texto_sala.isdigit():                              
+      226 +            sala = db.session.get(Sala, int(texto_sala))      
+      227          if sala is None:
+      228              flash("La sala indicada no existe; se muestran tod
+           as.", "warning")
+      229 
+
+● Write(app\templates\admin\reservas.html)
+  ⎿  Wrote 113 lines to app\templates\admin\reservas.html
+       1 {% extends "base.html" %}
+       2
+       3 {% block title %}Todas las reservas · ReservaSalas{% endblock %}
+       4
+       5 {% block content %}
+       6 <h1 class="h3 mb-4">Todas las reservas</h1>
+       7
+       8 {# Filtro de RF-10 (decisión 21): un solo día y, opcionalmente,
+         una sala. #}
+       9 <form method="get" action="{{ url_for('admin.reservas') }}" clas
+     … +105 lines (~6 KB) (ctrl+o to expand)
+
+● Un detalle de seguridad: si meto el nombre del titular directamente en
+  confirm('…'), un nombre con comillas rompe el JavaScript. Lo paso por tojson:
+
+● Update(app\templates\admin\reservas.html)
+  ⎿  Added 1 line, removed 1 line
+      92                              {% if activa and reserva.fin > ahor
+          a %}
+      93                                  <form method="post"
+      94                                        action="{{ url_for('admin
+          .cancelar_reserva', reserva_id=reserva.id) }}"
+      95 -                                      onsubmit="return confirm(
+         -'¿Seguro que quieres cancelar la reserva de {{ reserva.usuario.
+         -nombre }}?');">                                                
+      95 +                                      onsubmit='return confirm(
+         +{{ ("¿Seguro que quieres cancelar la reserva de " ~ reserva.usu
+         +ario.nombre ~ "?") | tojson }});'>                             
+      96                                      <input type="hidden" name="
+          csrf_token" value="{{ csrf_token() }}">
+      97                                      <input type="hidden" name="
+          dia" value="{{ dia.isoformat() }}">
+      98                                      {% if sala %}
+
+● La página "Todas las reservas" de admin ya funciona: muestra las reservas de
+  un día y permite al admin cancelarlas. No he ejecutado nada.
+
+  Qué hace ahora admin.py (app/blueprints/admin.py)
+  - Listado (admin.reservas): el filtro va en la URL, ?dia=AAAA-MM-DD&sala_id=N
+    (decisión 21). Sin fecha, muestra hoy. Si la fecha o la sala no son válidas,
+    aparece un aviso y se muestra hoy o todas las salas. Salen activas y
+    canceladas, ordenadas por hora de inicio y sala.
+  - Cancelar (admin.cancelar_reserva): solo admite POST. Llama a
+    ReservaService().cancelar_reserva(reserva, current_user), que con un admin
+    no aplica el límite de 24 h y solo rechaza reservas ya canceladas o
+    terminadas. Sus mensajes se muestran como avisos. Después vuelve al listado
+    con el mismo filtro, que viaja en campos ocultos del formulario.
+  - Permisos: como el resto del blueprint, un socio recibe 403.
+
+  Plantilla admin/reservas.html (app/templates/admin/reservas.html)
+  - Filtro con selector de día y desplegable de salas; las inactivas aparecen
+    marcadas.
+  - Enlaces a "Día anterior" y "Día siguiente". No los pediste, pero son solo
+    navegación; si no los quieres, los quito.
+  - Tabla con horario, sala, titular, asistentes, motivo y estado (Activa, En
+    curso, Terminada o Cancelada). En las canceladas se ve quién canceló y
+    cuándo.
+  - El botón "Cancelar" solo aparece en las activas que no han terminado.
+
+  Pendiente de tu decisión (por la regla 4 no lo he tocado)
+  1. En admin.py quedan sin usar la constante PLANTILLA_EN_CONSTRUCCION y la
+     importación de render_template_string. ¿Las borro?
+  2. En admin/salas.html (app/templates/admin/salas.html), la de la tarea
+     anterior, el confirm() de "Desactivar" mete sala.nombre tal cual. Un nombre
+     con comillas rompería el JavaScript o permitiría inyectar código. En la
+     plantilla nueva lo he evitado con tojson. ¿Aplico el mismo arreglo en
+     salas.html?
+
+  Qué probar
+  - Cambia de día y de sala, y cancela una reserva que empiece en menos de 24 h:
+    debe permitirlo.
+  - Comprueba que tras cancelar conservas el filtro y que se ve quién canceló.
+  - Una reserva en curso debe tener botón; una terminada o cancelada, no.
+  - Como socio, /admin/reservas debe devolver 403.

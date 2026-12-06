@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}Todas las reservas · ReservaSalas{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">Todas las reservas</h1>
+
+{# Filtro de RF-10 (decisión 21): un solo día y, opcionalmente, una sala. #}
+<form method="get" action="{{ url_for('admin.reservas') }}" class="card card-body mb-3" novalidate>
+    <div class="row g-3 align-items-end">
+        <div class="col-sm-4 col-md-3">
+            <label for="dia" class="form-label">Día</label>
+            <input type="date" id="dia" name="dia" class="form-control" value="{{ dia.isoformat() }}">
+        </div>
+        <div class="col-sm-5 col-md-4">
+            <label for="sala_id" class="form-label">Sala</label>
+            <select id="sala_id" name="sala_id" class="form-select">
+                <option value="">Todas las salas</option>
+                {% for opcion in salas %}
+                    <option value="{{ opcion.id }}"{% if sala and sala.id == opcion.id %} selected{% endif %}>
+                        {{ opcion.nombre }}{% if not opcion.activa %} (inactiva){% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-5 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Filtrar</button>
+            <a href="{{ url_for('admin.reservas') }}" class="btn btn-outline-secondary">Hoy</a>
+        </div>
+    </div>
+</form>
+
+{% set filtro_sala = {"sala_id": sala.id} if sala else {} %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <a href="{{ url_for('admin.reservas', dia=dia_anterior.isoformat(), **filtro_sala) }}"
+       class="btn btn-sm btn-outline-secondary">&larr; Día anterior</a>
+    <h2 class="h5 mb-0">
+        {{ dia.strftime("%d/%m/%Y") }}{% if sala %} · {{ sala.nombre }}{% endif %}
+        <span class="badge text-bg-secondary">{{ reservas | length }}</span>
+    </h2>
+    <a href="{{ url_for('admin.reservas', dia=dia_siguiente.isoformat(), **filtro_sala) }}"
+       class="btn btn-sm btn-outline-secondary">Día siguiente &rarr;</a>
+</div>
+
+{% if reservas %}
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Horario</th>
+                    <th scope="col">Sala</th>
+                    <th scope="col">Titular</th>
+                    <th scope="col">Asistentes</th>
+                    <th scope="col">Motivo</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for reserva in reservas %}
+                    {% set activa = reserva.estado == estado_activa %}
+                    <tr{% if not activa %} class="text-muted"{% endif %}>
+                        <td class="text-nowrap">
+                            {{ reserva.inicio.strftime("%H:%M") }}–{{ reserva.fin.strftime("%H:%M") }}
+                        </td>
+                        <td>
+                            <a href="{{ url_for('salas.detalle', sala_id=reserva.sala_id, dia=dia.isoformat()) }}">
+                                {{ reserva.sala.nombre }}
+                            </a>
+                        </td>
+                        <td>{{ reserva.usuario.nombre }}</td>
+                        <td>{{ reserva.asistentes }}</td>
+                        <td>{{ reserva.motivo }}</td>
+                        <td>
+                            {% if activa and reserva.fin <= ahora %}
+                                <span class="badge text-bg-light border">Terminada</span>
+                            {% elif activa and reserva.inicio <= ahora %}
+                                <span class="badge text-bg-info">En curso</span>
+                            {% elif activa %}
+                                <span class="badge text-bg-success">Activa</span>
+                            {% else %}
+                                <span class="badge text-bg-secondary">Cancelada</span>
+                                <div class="small">
+                                    por {{ reserva.cancelada_por.nombre if reserva.cancelada_por else "—" }}
+                                    {% if reserva.cancelada_en %}
+                                        el {{ reserva.cancelada_en.strftime("%d/%m/%Y %H:%M") }}
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% if activa and reserva.fin > ahora %}
+                                <form method="post"
+                                      action="{{ url_for('admin.cancelar_reserva', reserva_id=reserva.id) }}"
+                                      onsubmit='return confirm({{ ("¿Seguro que quieres cancelar la reserva de " ~ reserva.usuario.nombre ~ "?") | tojson }});'>
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="dia" value="{{ dia.isoformat() }}">
+                                    {% if sala %}
+                                        <input type="hidden" name="sala_id" value="{{ sala.id }}">
+                                    {% endif %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancelar</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <div class="alert alert-info">No hay reservas ese día{% if sala %} en esta sala{% endif %}.</div>
+{% endif %}
+{% endblock %}
