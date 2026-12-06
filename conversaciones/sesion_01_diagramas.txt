@@ -1,0 +1,98 @@
+
+> > Tarea única: crea el archivo docs/diagramas.md con dos diagramas en
+  Mermaid, basados estrictamente en docs/diseno.md (sección 7.2 y sección 11):
+  > 1. Un classDiagram con las clases Usuario, Sala, Equipamiento, Reserva,
+  HorarioApertura y ReservaService. Para las entidades, indica sus atributos
+  con tipo. Para ReservaService, indica sus métodos públicos (crear, modificar
+  y cancelar reserva, y consultar ocupación de una sala en un día) y los
+  métodos privados de validación, uno por cada regla RN-01 a RN-08, con el
+  nombre de la regla en un comentario. Incluye las relaciones con su
+  cardinalidad, incluida la N:M entre Sala y Equipamiento y las dos relaciones
+  de Reserva con Usuario (titular y cancelada_por_id).
+  > 2. Un erDiagram con las tablas de la BD (incluida la tabla de asociación
+  sala_equipamiento), sus columnas con tipo, PK, FK y UNIQUE, y las relaciones.
+  ReservaService no aparece aquí porque no es una tabla.
+  >
+  > Debajo de cada diagrama, añade 3–5 líneas explicando las decisiones de
+  modelado. No inventes atributos ni entidades que no estén en el diseño; si te
+  falta algo, pregúntame antes. No modifiques ningún otro archivo ni ejecutes
+  comandos.
+
+  Read 1 file (ctrl+o to expand)
+
+● Write(docs\diagramas.md)
+  ⎿  Wrote 165 lines to docs\diagramas.md
+       1 # Diagramas de ReservaSalas
+       2
+       3 Diagramas en Mermaid generados a partir de `docs/diseno.md` (§7.
+         2, modelo de datos, y §11, decisiones tras la revisión de ambigü
+         edades).
+       4
+       5 ---
+       6
+       7 ## 1. Diagrama de clases
+       8
+     … +157 lines (ctrl+o to expand)
+
+● He creado docs/diagramas.md con un classDiagram y un erDiagram en Mermaid.
+  Cada diagrama lleva debajo 4 líneas que explican las decisiones de modelado.
+  No he tocado ningún otro archivo ni he ejecutado comandos, y todavía no he
+  comprobado que los diagramas se dibujen bien.
+
+  Hay cosas que he deducido y que el diseño no fija. Revísalas y dime si las
+  cambio:
+  - Tipos y nombres: los tipos de los atributos (int, str, datetime, time,
+    bool), los nombres de los métodos de ReservaService y sus parámetros los he
+    elegido yo. Los métodos de validación devuelven el mensaje de error, o None
+    si la regla se cumple, para poder mostrar todos los errores a la vez (§11,
+    decisión 6).
+  - Clave de sala_equipamiento: le he puesto una clave primaria formada por las
+    dos columnas, para que una sala no tenga dos veces el mismo equipamiento.
+  - horario_apertura.dia_semana sin UNIQUE: no lo he marcado como único porque
+    el diseño no lo dice, aunque tendría sentido que lo fuera. Tampoco está
+    decidido si las horas pueden quedar vacías cuando cerrado = True (el
+    domingo). ¿Añado el UNIQUE?
+
+  Para revisar: abre la vista previa de Markdown de VS Code. Si no dibuja
+  Mermaid, usa una extensión que lo haga o mermaid.live. Así compruebas que los
+  dos diagramas se ven bien y que coinciden con §7.2 y §11. Los comentarios %%
+  RN-xx del diagrama de clases solo se ven en el código, no en el dibujo.
+
+> En docs/diagramas.md, en el erDiagram, añade UK a horario_apertura.dia_semana
+  (solo puede haber un horario por día de la semana) y añade una línea sobre
+  ello en la explicación del erDiagram. En el classDiagram no cambies nada. No
+  toques otros archivos.
+
+● Update(docs\diagramas.md)
+  ⎿  Added 1 line, removed 1 line
+      145 
+      146      horario_apertura {
+      147          INTEGER id PK
+      148 -        INTEGER dia_semana "0-6"                              
+      148 +        INTEGER dia_semana UK "0-6"                           
+      149          TIME hora_apertura
+      150          TIME hora_cierre
+      151          BOOLEAN cerrado
+
+● Update(docs\diagramas.md)
+  ⎿  Added 1 line
+      163  - `reserva` tiene dos FK a `usuario`: `usuario_id` (obligatori
+           a) y `cancelada_por_id` (opcional, por eso la cardinalidad `|o
+           ` en el lado de usuario).
+      164  - Las longitudes de `VARCHAR` salen de la tabla de validación
+           de campos (§11, decisión 17); donde el diseño no fija longitud
+            (`password_hash`, `rol`, `estado`, nombre de equipamiento) se
+            deja sin ella para concretarla en `models.py`.
+      165  - `horario_apertura` no tiene FK: el servicio la consulta por
+           `dia_semana` para aplicar RN-02. Las fechas se guardan como `D
+           ATETIME` *naive* en hora local (§11, decisión 1).
+      166 +- `dia_semana` es único (UK): solo puede haber un horario por 
+          +día de la semana, así que la tabla tiene como máximo 7 filas. 
+
+● He marcado horario_apertura.dia_semana como único (UK) en el erDiagram.
+  También he añadido una quinta línea a su explicación: como solo hay un horario
+  por día de la semana, la tabla tiene como mucho 7 filas. No he cambiado el
+  classDiagram ni ningún otro archivo.
+
+  Para revisar: comprueba en la vista previa que el erDiagram se sigue dibujando
+  bien. Tiene que aparecer dia_semana UK "0-6".
