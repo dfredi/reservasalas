@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block title %}Salas · ReservaSalas{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">Salas</h1>
+
+{# Filtro de RF-02: se envía por GET para que la URL refleje el filtro. #}
+<form method="get" action="{{ url_for('salas.listado') }}" class="card card-body mb-4" novalidate>
+    <div class="row g-3 align-items-end">
+        <div class="col-sm-4 col-md-3">
+            {{ form.aforo_minimo.label(class="form-label") }}
+            {% if form.aforo_minimo.errors %}
+                {{ form.aforo_minimo(class="form-control is-invalid", type="number", min=1, max=50) }}
+                {% for error in form.aforo_minimo.errors %}
+                    <div class="invalid-feedback">{{ error }}</div>
+                {% endfor %}
+            {% else %}
+                {{ form.aforo_minimo(class="form-control", type="number", min=1, max=50) }}
+            {% endif %}
+        </div>
+
+        <div class="col-sm-8 col-md-6">
+            <span class="form-label d-block">{{ form.equipamientos.label.text }}</span>
+            {% for opcion in form.equipamientos %}
+                <div class="form-check form-check-inline">
+                    {{ opcion(class="form-check-input") }}
+                    {{ opcion.label(class="form-check-label") }}
+                </div>
+            {% endfor %}
+            {% for error in form.equipamientos.errors %}
+                <div class="text-danger small">{{ error }}</div>
+            {% endfor %}
+        </div>
+
+        <div class="col-md-3 d-flex gap-2">
+            {{ form.enviar(class="btn btn-primary") }}
+            <a href="{{ url_for('salas.listado') }}" class="btn btn-outline-secondary">Limpiar</a>
+        </div>
+    </div>
+</form>
+
+{% if salas %}
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        {% for sala in salas %}
+            <div class="col">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h2 class="card-title h5">{{ sala.nombre }}</h2>
+                        <p class="card-text mb-2">
+                            <strong>Aforo:</strong> {{ sala.aforo }}
+                            {% if sala.aforo == 1 %}persona{% else %}personas{% endif %}
+                        </p>
+                        <p class="card-text mb-1"><strong>Equipamiento:</strong></p>
+                        {% if sala.equipamientos %}
+                            {% for equipamiento in sala.equipamientos | sort(attribute="nombre") %}
+                                <span class="badge text-bg-secondary">{{ equipamiento.nombre }}</span>
+                            {% endfor %}
+                        {% else %}
+                            <span class="text-muted">Sin equipamiento</span>
+                        {% endif %}
+                    </div>
+                    <div class="card-footer bg-transparent">
+                        <a href="{{ url_for('salas.detalle', sala_id=sala.id) }}"
+                           class="btn btn-outline-primary btn-sm">Ver ocupación</a>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="alert alert-info">No hay salas que cumplan el filtro.</div>
+{% endif %}
+{% endblock %}

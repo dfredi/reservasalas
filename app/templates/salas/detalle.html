@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}{{ sala.nombre }} · ReservaSalas{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('salas.listado') }}">Salas</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ sala.nombre }}</li>
+    </ol>
+</nav>
+
+<div class="row g-4">
+    {# Datos de la sala #}
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body">
+                <h1 class="card-title h4">
+                    {{ sala.nombre }}
+                    {% if not sala.activa %}
+                        <span class="badge text-bg-warning align-middle">Desactivada</span>
+                    {% endif %}
+                </h1>
+                <p class="card-text mb-2">
+                    <strong>Aforo:</strong> {{ sala.aforo }}
+                    {% if sala.aforo == 1 %}persona{% else %}personas{% endif %}
+                </p>
+                {% if sala.descripcion %}
+                    <p class="card-text">{{ sala.descripcion }}</p>
+                {% endif %}
+                <p class="card-text mb-1"><strong>Equipamiento:</strong></p>
+                {% if sala.equipamientos %}
+                    {% for equipamiento in sala.equipamientos | sort(attribute="nombre") %}
+                        <span class="badge text-bg-secondary">{{ equipamiento.nombre }}</span>
+                    {% endfor %}
+                {% else %}
+                    <span class="text-muted">Sin equipamiento</span>
+                {% endif %}
+            </div>
+            {% if sala.activa %}
+                <div class="card-footer bg-transparent">
+                    {# Pendiente: activar cuando exista la ruta reservas.nueva (paso 7).
+                    <a href="{{ url_for('reservas.nueva', sala_id=sala.id) }}"
+                       class="btn btn-primary w-100">Reservar esta sala</a>
+                    #}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {# Ocupación del día elegido #}
+    <div class="col-lg-8">
+        <form method="get" action="{{ url_for('salas.detalle', sala_id=sala.id) }}"
+              class="row g-2 align-items-end mb-3">
+            <div class="col-auto">
+                <label for="dia" class="form-label">Día</label>
+                <input type="date" id="dia" name="dia" class="form-control"
+                       value="{{ dia.isoformat() }}">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-outline-primary">Ver ocupación</button>
+            </div>
+        </form>
+
+        <h2 class="h5">
+            Ocupación del {{ nombre_dia }} {{ dia.strftime("%d/%m/%Y") }}
+            {% if not cerrado %}
+                <small class="text-muted">
+                    ({{ horario.hora_apertura.strftime("%H:%M") }}–{{ horario.hora_cierre.strftime("%H:%M") }})
+                </small>
+            {% endif %}
+        </h2>
+
+        {% if cerrado %}
+            <div class="alert alert-secondary">Cerrado</div>
+        {% elif not franjas %}
+            <div class="alert alert-secondary">No hay franjas disponibles ese día.</div>
+        {% else %}
+            <table class="table table-sm table-bordered align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col" class="text-nowrap">Franja</th>
+                        <th scope="col">Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for franja in franjas %}
+                        {% if not franja.ocupada %}
+                            {% set clase = "table-success" %}
+                        {% elif franja.propia %}
+                            {% set clase = "table-primary" %}
+                        {% else %}
+                            {% set clase = "table-danger" %}
+                        {% endif %}
+                        <tr class="{{ clase }}">
+                            <td class="text-nowrap">
+                                {{ franja.inicio.strftime("%H:%M") }}–{{ franja.fin.strftime("%H:%M") }}
+                            </td>
+                            <td>{{ franja.texto }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,383 @@
+
+> Tarea única: en app/blueprints/salas.py, sustituye la ruta provisional
+  salas.listado por el listado real de salas activas (nombre, aforo,
+  equipamiento) con FiltroSalasForm: aforo mínimo y equipamientos con lógica Y
+  (la sala debe tener todos los marcados; decisión 18). Crea
+  app/templates/salas/listado.html con tarjetas de Bootstrap y un botón "Ver
+  ocupación" por sala que enlace a salas.detalle (la crearemos en el siguiente
+  prompt; mientras no exista, deja el enlace comentado). No ejecutes comandos
+  ni toques otros archivos.
+
+  Searched for 3 patterns, read 5 files (ctrl+o to expand)
+
+● Write(app\blueprints\salas.py)
+  ⎿  Added 38 lines, removed 17 lines
+       1 -"""Blueprint salas: listado, filtro y ocupación de salas (RF-02
+         -, RF-03).                                                      
+       1 +"""Blueprint salas: listado, filtro y ocupación de salas (RF-02
+         +, RF-03)."""                                                   
+       2 
+       3 -De momento solo contiene la ruta provisional que enlaza base.ht
+         -ml.                                                            
+       4 -"""                                                            
+       5 -                                                               
+       6 -from flask import Blueprint, render_template_string            
+       3 +from flask import Blueprint, render_template, request          
+       4  from flask_login import login_required
+       5 +from sqlalchemy.orm import selectinload                        
+       6 
+       7 +from app.extensions import db                                  
+       8 +from app.forms import FiltroSalasForm                          
+       9 +from app.models import Equipamiento, Sala                      
+      10 +                                                               
+      11  bp = Blueprint("salas", __name__, url_prefix="/salas")
+      12 
+      11 -# Plantilla provisional mientras no exista la pantalla definiti
+         -va.                                                            
+      12 -PLANTILLA_EN_CONSTRUCCION = """                                
+      13 -{% extends "base.html" %}                                      
+      14 -{% block title %}{{ titulo }} · ReservaSalas{% endblock %}     
+      15 -{% block content %}                                            
+      16 -<h1 class="h3">{{ titulo }}</h1>                               
+      17 -<p class="text-muted">En construcción</p>                      
+      18 -{% endblock %}                                                 
+      19 -"""                                                            
+      13 
+      21 -                                                               
+      14  @bp.route("/")
+      15  @login_required
+      16  def listado():
+      25 -    """Listado de salas (provisional)."""                      
+      26 -    return render_template_string(PLANTILLA_EN_CONSTRUCCION, ti
+         -tulo="Salas")                                                  
+      17 +    """Lista las salas activas y aplica el filtro de RF-02.    
+      18 +                                                               
+      19 +    El filtro se envía por GET. El aforo mínimo es opcional y, 
+         +si se marcan                                                   
+      20 +    equipamientos, la sala debe tenerlos todos (lógica Y, decis
+         +ión 18).                                                       
+      21 +    Si el filtro no es válido, se muestran los errores y todas 
+         +las salas                                                      
+      22 +    activas sin filtrar.                                       
+      23 +    """                                                        
+      24 +    form = FiltroSalasForm(formdata=request.args)              
+      25 +    equipamientos = db.session.scalars(                        
+      26 +        db.select(Equipamiento).order_by(Equipamiento.nombre)  
+      27 +    ).all()                                                    
+      28 +    form.equipamientos.choices = [(e.id, e.nombre) for e in equ
+         +ipamientos]                                                    
+      29 +                                                               
+      30 +    consulta = (                                               
+      31 +        db.select(Sala)                                        
+      32 +        .where(Sala.activa.is_(True))                          
+      33 +        .options(selectinload(Sala.equipamientos))             
+      34 +        .order_by(Sala.nombre)                                 
+      35 +    )                                                          
+      36 +                                                               
+      37 +    if form.validate():                                        
+      38 +        if form.aforo_minimo.data is not None:                 
+      39 +            consulta = consulta.where(Sala.aforo >= form.aforo_
+         +minimo.data)                                                   
+      40 +        # Lógica Y: una condición por cada equipamiento marcado
+         +.                                                              
+      41 +        for equipamiento_id in form.equipamientos.data or []:  
+      42 +            consulta = consulta.where(                         
+      43 +                Sala.equipamientos.any(Equipamiento.id == equip
+         +amiento_id)                                                    
+      44 +            )                                                  
+      45 +                                                               
+      46 +    salas = db.session.scalars(consulta).all()                 
+      47 +    return render_template("salas/listado.html", form=form, sal
+         +as=salas)                                                      
+
+● Write(app\templates\salas\listado.html)
+  ⎿  Wrote 76 lines to app\templates\salas\listado.html
+       1 {% extends "base.html" %}
+       2
+       3 {% block title %}Salas · ReservaSalas{% endblock %}
+       4
+       5 {% block content %}
+       6 <h1 class="h3 mb-4">Salas</h1>
+       7
+       8 {# Filtro de RF-02: se envía por GET para que la URL refleje el
+         filtro. #}
+       9 <form method="get" action="{{ url_for('salas.listado') }}" class
+     … +68 lines (~3 KB) (ctrl+o to expand)
+
+● He cambiado la ruta salas.listado por el listado real y he creado su
+  plantilla. No he ejecutado nada, así que todavía no está probado.
+
+  - salas.py (app/blueprints/salas.py): muestra solo las salas activas,
+    ordenadas por nombre. El filtro llega por GET con
+    FiltroSalasForm(formdata=request.args), y las casillas de equipamiento se
+    cargan desde la base de datos. Si indicas un aforo mínimo, filtra con aforo
+    >= valor. Cada equipamiento marcado añade su propia condición
+    Sala.equipamientos.any(...), así que la sala tiene que tener todos los
+    marcados (lógica Y, decisión 18). Si el filtro no es válido, salen los
+    errores y se muestran todas las salas activas sin filtrar.
+  - listado.html (app/templates/salas/listado.html): arriba está el filtro
+    (campo de aforo, casillas en línea, botones "Filtrar" y "Limpiar"). Debajo,
+    una tarjeta de Bootstrap por sala con nombre, aforo y equipamiento como
+    etiquetas. Si ninguna sala cumple el filtro, aparece un aviso. El botón "Ver
+    ocupación" que enlaza a salas.detalle está dentro de un comentario Jinja {#
+    #}, así que no se muestra hasta que exista esa ruta.
+
+  He añadido dos cosas que no pediste:
+  - Un selectinload en la consulta, para cargar el equipamiento de todas las
+    salas a la vez en lugar de una consulta por sala.
+  - El botón "Limpiar".
+
+  Puedes quitar cualquiera de las dos si no las quieres.
+
+  Resumen: he sustituido la ruta provisional por el listado con filtro de aforo
+  mínimo y equipamiento (Y) y creado la plantilla con tarjetas; el enlace a la
+  ocupación queda comentado. Para probarlo, entra en /salas/ y:
+  - Filtra por aforo 6 o más.
+  - Marca dos equipamientos y comprueba que solo salen las salas que tienen los
+    dos.
+  - Escribe un aforo de 0 o de 60 y comprueba que sale el mensaje de error.
+
+> Tarea única: añade a app/blueprints/salas.py la ruta salas.detalle
+  (/salas/<id>?dia=AAAA-MM-DD, hoy por defecto) y crea
+  app/templates/salas/detalle.html: datos de la sala y una rejilla con las
+  franjas de 30 min del horario de ese día (según HorarioApertura; si está
+  cerrado, mensaje "Cerrado"), marcadas como Libre u Ocupado usando
+  ReservaService.consultar_ocupacion. Privacidad (decisión 19): el socio ve sus
+  reservas como "Tu reserva" y las ajenas solo como "Ocupado"; el admin ve el
+  titular y el motivo. Un selector de día y un botón "Reservar esta sala" que
+  enlace a reservas.nueva con el id de la sala (la crearemos en el paso 7;
+  mientras no exista, comenta el enlace). Activa también el botón "Ver
+  ocupación" de listado.html. Una sala desactivada devuelve 404 a los socios.
+  No ejecutes comandos ni toques otros archivos.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(app\templates\salas\listado.html)
+  ⎿  Removed 2 lines
+      61                          {% endif %}
+      62                      </div>
+      63                      <div class="card-footer bg-transparent">
+      64 -                        {# Pendiente: activar cuando exista la 
+         -ruta salas.detalle (siguiente prompt).                         
+      64                          <a href="{{ url_for('salas.detalle', sa
+          la_id=sala.id) }}"
+      65                             class="btn btn-outline-primary btn-s
+          m">Ver ocupación</a>
+      67 -                        #}                                     
+      66                      </div>
+      67                  </div>
+      68              </div>
+
+● Ahora la ruta en salas.py:
+
+● Update(app\blueprints\salas.py)
+  ⎿  Added 12 lines, removed 3 lines
+       1  """Blueprint salas: listado, filtro y ocupación de salas (RF-02
+          , RF-03)."""
+       2 
+       3 -from flask import Blueprint, render_template, request          
+       4 -from flask_login import login_required                         
+       3 +from datetime import date, datetime, timedelta                 
+       4 +                                                               
+       5 +from flask import Blueprint, abort, flash, render_template, req
+         +uest                                                           
+       6 +from flask_login import current_user, login_required           
+       7  from sqlalchemy.orm import selectinload
+       8 
+       9  from app.extensions import db
+      10  from app.forms import FiltroSalasForm
+       9 -from app.models import Equipamiento, Sala                      
+      11 +from app.models import Equipamiento, HorarioApertura, Sala     
+      12 +from app.services.reserva_service import ReservaService        
+      13 
+      14  bp = Blueprint("salas", __name__, url_prefix="/salas")
+      15 
+      16 +# Duración de cada franja de la rejilla de ocupación (decisión 
+         +19).                                                           
+      17 +DURACION_FRANJA = timedelta(minutes=30)                        
+      18 +NOMBRES_DIAS = (                                               
+      19 +    "lunes", "martes", "miércoles", "jueves", "viernes", "sábad
+         +o", "domingo"                                                  
+      20 +)                                                              
+      21 
+      22 +                                                               
+      23  @bp.route("/")
+      24  @login_required
+      25  def listado():
+
+● Update(app\blueprints\salas.py)
+  ⎿  Added 102 lines
+       54 
+       55      salas = db.session.scalars(consulta).all()
+       56      return render_template("salas/listado.html", form=form, sa
+           las=salas)
+       57 +                                                              
+       58 +                                                              
+       59 +def _leer_dia(texto):                                         
+       60 +    """Convierte el parámetro ?dia=AAAA-MM-DD en un date.     
+       61 +                                                              
+       62 +    Si no se indica, devuelve hoy. Si el formato no es válido,
+          + avisa con un                                                 
+       63 +    mensaje flash y devuelve hoy.                             
+       64 +    """                                                       
+       65 +    if not texto:                                             
+       66 +        return date.today()                                   
+       67 +    try:                                                      
+       68 +        return date.fromisoformat(texto)                      
+       69 +    except ValueError:                                        
+       70 +        flash("La fecha no es válida; se muestra el día de hoy
+          +.", "warning")                                                
+       71 +        return date.today()                                   
+       72 +                                                              
+       73 +                                                              
+       74 +def _texto_franja(reserva):                                   
+       75 +    """Texto que ve el usuario actual en una franja ocupada (d
+          +ecisión 19).                                                  
+       76 +                                                              
+       77 +    - Admin: titular y motivo de la reserva.                  
+       78 +    - Socio: "Tu reserva" si es suya; si es ajena, solo "Ocupa
+          +do".                                                          
+       79 +    """                                                       
+       80 +    if current_user.es_admin:                                 
+       81 +        return f"{reserva.usuario.nombre} · {reserva.motivo}" 
+       82 +    if reserva.usuario_id == current_user.id:                 
+       83 +        return "Tu reserva"                                   
+       84 +    return "Ocupado"                                          
+       85 +                                                              
+       86 +                                                              
+       87 +def _construir_franjas(dia, horario, reservas):               
+       88 +    """Devuelve las franjas de 30 min del horario del día con 
+          +su estado.                                                    
+       89 +                                                              
+       90 +    Cada franja es un diccionario con inicio, fin, ocupada, pr
+          +opia y texto.                                                 
+       91 +    Una franja [inicio, fin) está ocupada si alguna reserva la
+          + solapa. Solo                                                 
+       92 +    se pasa al template el texto ya filtrado por privacidad, n
+          +unca la                                                       
+       93 +    reserva completa.                                         
+       94 +    """                                                       
+       95 +    franjas = []                                              
+       96 +    inicio = datetime.combine(dia, horario.hora_apertura)     
+       97 +    cierre = datetime.combine(dia, horario.hora_cierre)       
+       98 +    while inicio + DURACION_FRANJA <= cierre:                 
+       99 +        fin = inicio + DURACION_FRANJA                        
+      100 +        reserva = next(                                       
+      101 +            (r for r in reservas if r.inicio < fin and r.fin >
+          + inicio), None                                                
+      102 +        )                                                     
+      103 +        franjas.append(                                       
+      104 +            {                                                 
+      105 +                "inicio": inicio,                             
+      106 +                "fin": fin,                                   
+      107 +                "ocupada": reserva is not None,               
+      108 +                "propia": (                                   
+      109 +                    reserva is not None                       
+      110 +                    and reserva.usuario_id == current_user.id 
+      111 +                ),                                            
+      112 +                "texto": _texto_franja(reserva) if reserva els
+          +e "Libre",                                                    
+      113 +            }                                                 
+      114 +        )                                                     
+      115 +        inicio = fin                                          
+      116 +    return franjas                                            
+      117 +                                                              
+      118 +                                                              
+      119 +@bp.route("/<int:sala_id>")                                   
+      120 +@login_required                                               
+      121 +def detalle(sala_id):                                         
+      122 +    """Detalle de una sala y su ocupación en un día (RF-03).  
+      123 +                                                              
+      124 +    El día llega en ?dia=AAAA-MM-DD (hoy por defecto). Si ese 
+          +día está                                                      
+      125 +    cerrado o no tiene horario, la plantilla muestra "Cerrado"
+          +. Una sala                                                    
+      126 +    desactivada devuelve 404 a los socios; el admin sí puede v
+          +erla.                                                         
+      127 +    """                                                       
+      128 +    sala = db.get_or_404(Sala, sala_id)                       
+      129 +    if not sala.activa and not current_user.es_admin:         
+      130 +        abort(404)                                            
+      131 +                                                              
+      132 +    dia = _leer_dia(request.args.get("dia"))                  
+      133 +    horario = db.session.scalars(                             
+      134 +        db.select(HorarioApertura).where(                     
+      135 +            HorarioApertura.dia_semana == dia.weekday()       
+      136 +        )                                                     
+      137 +    ).first()                                                 
+      138 +    cerrado = (                                               
+      139 +        horario is None                                       
+      140 +        or horario.cerrado                                    
+      141 +        or horario.hora_apertura is None                      
+      142 +        or horario.hora_cierre is None                        
+      143 +    )                                                         
+      144 +                                                              
+      145 +    franjas = []                                              
+      146 +    if not cerrado:                                           
+      147 +        reservas = ReservaService().consultar_ocupacion(sala, 
+          +dia)                                                          
+      148 +        franjas = _construir_franjas(dia, horario, reservas)  
+      149 +                                                              
+      150 +    return render_template(                                   
+      151 +        "salas/detalle.html",                                 
+      152 +        sala=sala,                                            
+      153 +        dia=dia,                                              
+      154 +        nombre_dia=NOMBRES_DIAS[dia.weekday()],               
+      155 +        horario=horario,                                      
+      156 +        cerrado=cerrado,                                      
+      157 +        franjas=franjas,                                      
+      158 +    )                                                         
+
+● Write(app\templates\salas\detalle.html)
+  ⎿  Wrote 107 lines to app\templates\salas\detalle.html
+       1 {% extends "base.html" %}
+       2
+       3 {% block title %}{{ sala.nombre }} · ReservaSalas{% endblock %}
+       4
+       5 {% block content %}
+       6 <nav aria-label="breadcrumb">
+       7     <ol class="breadcrumb">
+       8         <li class="breadcrumb-item"><a href="{{ url_for('salas.l
+         istado') }}">Salas</a></li>
+       9         <li class="breadcrumb-item active" aria-current="page">{
+     … +99 lines (~4 KB) (ctrl+o to expand)
+
+● He añadido la ruta salas.detalle y su plantilla, y he activado el botón "Ver
+  ocupación" del listado. No he ejecutado nada, así que todavía no está probado.
+
+  - salas.py (app/blueprints/salas.py): nueva ruta
+    /salas/<sala_id>?dia=AAAA-MM-DD.
+    - Si no se indica dia, muestra el de hoy.
+    - Si un socio pide una sala inexistente o desactivada, devuelve 404. El
+      admin sí puede ver las desactivadas.
+    - Lee el HorarioApertura de ese día de la semana. Si no hay horario o el día
+      está cerrado, la página muestra "Cerrado".
+    - Si está abierto, divide el horario en franjas de 30 min y marca como
+      ocupada cada franja que se solape con alguna reserva de
+      ReservaService.consultar_ocupacion.
+    - Privacidad (decisión 19): el texto de cada franja se prepara en la vista.
+      El socio ve "Tu reserva" en las suyas y "Ocupado" en las ajenas. El admin
+      ve "titular · motivo". La plantilla nunca recibe la reserva completa, así
+      que no puede mostrar datos ajenos por error.
+  - detalle.html (app/templates/salas/detalle.html):
+    - A la izquierda, una tarjeta con los datos de la sala. Debajo, el botón
+      "Reservar esta sala" que enlaza a reservas.nueva, comentado hasta el paso
+      7 y visible solo si la sala está activa.
+    - A la derecha, el selector de día y una tabla de franjas en colores: verde
+      libre, azul tuya, rojo ocupada.
+  - listado.html (app/templates/salas/listado.html): he quitado el comentario
+    del enlace "Ver ocupación".
+
+  Un requisito que no estaba definido: si dia no tiene un formato válido,
+  muestro el día de hoy con un aviso flash. También he añadido tres cosas que no
+  pediste: una ruta de navegación "Salas › nombre", la etiqueta "Desactivada"
+  para el admin y la descripción de la sala. Dime si cambio o quito algo.
+
+  Resumen: he creado la ruta y la plantilla de detalle con la rejilla de
+  ocupación y la privacidad de la decisión 19, y he activado el botón del
+  listado. Para probarlo:
+  - Entra como socio y como admin en un día con reservas y compara lo que ve
+    cada uno en las franjas ocupadas.
+  - Elige un día cerrado y comprueba que sale "Cerrado".
+  - Escribe una fecha no válida en ?dia= y comprueba que sale el aviso.
+  - Como socio, abre la URL de una sala desactivada y comprueba que da 404.
