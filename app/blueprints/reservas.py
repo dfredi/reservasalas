@@ -1,7 +1,7 @@
 """Blueprint reservas: alta, modificación, cancelación y consulta de las
 reservas del usuario (RF-04 a RF-07).
 
-De momento contiene el alta (RF-04), la cancelación (RF-05) y "Mis
+De momento contiene el alta (RF-04), la cancelación (RF-07) y "Mis
 reservas" (RF-06).
 """
 
@@ -95,7 +95,7 @@ def mis_reservas():
 @bp.route("/<int:reserva_id>/cancelar", methods=["POST"])
 @login_required
 def cancelar(reserva_id):
-    """Cancela una reserva (RF-05) y vuelve a "Mis reservas".
+    """Cancela una reserva (RF-07) y vuelve a "Mis reservas".
 
     Solo admite POST; el token CSRF lo comprueba CSRFProtect. Si un socio
     intenta cancelar una reserva ajena se devuelve 404, para no revelar que

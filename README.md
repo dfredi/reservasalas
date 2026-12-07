@@ -148,15 +148,13 @@ despliegue en la nube ni multilenguaje.
    desactivada; RN-08 rechaza la reserva al enviarla.
 5. En "Mis reservas" el botón "Cancelar" aparece también en reservas en curso
    o a menos de 24 h; al pulsarlo se muestra el error de RN-07.
-6. Algunos docstrings citan el requisito equivocado (cancelación como RF-05 en
-   lugar de RF-07; el formulario de reserva cita RF-07 en lugar de RF-11).
-7. En el seed, la reserva cancelada tiene `cancelada_en` unos microsegundos
+6. En el seed, la reserva cancelada tiene `cancelada_en` unos microsegundos
    anterior a `creada_en`.
-8. `run.py` arranca en modo `debug=True`: no debe exponerse en red.
-9. Bootstrap se carga desde un CDN, lo que choca con el requisito de no
+7. `run.py` arranca en modo `debug=True`: no debe exponerse en red.
+8. Bootstrap se carga desde un CDN, lo que choca con el requisito de no
    depender de servicios externos (RNF-03).
-10. Si se baja el aforo de una sala por debajo de los asistentes de una
-    reserva futura, esa reserva deja de cumplir RN-03 y no se avisa.
+9. Si se baja el aforo de una sala por debajo de los asistentes de una
+   reserva futura, esa reserva deja de cumplir RN-03 y no se avisa.
 
 ## Estructura de carpetas
 

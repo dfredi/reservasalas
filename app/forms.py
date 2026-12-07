@@ -136,7 +136,7 @@ class FiltroSalasForm(FormularioBase):
 
 
 class ReservaForm(FormularioBase):
-    """Alta o modificación de una reserva (RF-04, RF-07).
+    """Alta o modificación de una reserva (RF-04, RF-11).
 
     Solo valida el formato. Las reglas RN (horario, duración, solapes,
     aforo...) las comprueba ReservaService.
