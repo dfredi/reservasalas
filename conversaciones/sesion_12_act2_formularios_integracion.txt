@@ -1,0 +1,910 @@
+
+> Lee CLAUDE.md, docs/plan_pruebas.md (§5.11 y §5.12) y tests/conftest.py. Crea
+  tests/unit/test_formularios_auth.py con pruebas unitarias de los formularios
+  de app/forms.py y de _es_ruta_interna: FRM-01 a FRM-06 (FRM-07 es de
+  integración, no lo incluyas), SEG-05 y SEG-06. Para los formularios, usa un
+  contexto de petición de la fixture app (CSRF ya está desactivado en
+  TestConfig) y comprueba form.validate() y el mensaje de error exacto cuando
+  el plan lo indica. Incluye los valores límite válidos y no válidos de FRM-02
+  y FRM-04. Usa parametrize con ids del plan y la prioridad del plan como
+  marcador (SEG-05 y SEG-06 son media según §2). No modifiques nada de app/; si
+  crees que un test falla por un error de la app, avísame y no lo corrijas.
+  Modifica solo ese archivo. No ejecutes comandos.
+
+  Searched for 3 patterns, read 5 files (ctrl+o to expand)
+
+● Write(tests\unit\test_formularios_auth.py)
+  ⎿  Wrote 257 lines to tests\unit\test_formularios_auth.py
+       1 """Pruebas unitarias de los formularios y de _es_ruta_interna.
+       2
+       3 Siguen los casos de docs/plan_pruebas.md que el plan asigna a es
+         te archivo
+       4 (§6.2): FRM-01 a FRM-06 (§5.12) y SEG-05 y SEG-06 (§5.11). FRM-0
+         7 necesita
+       5 la BD y una ruta, así que va en tests/integration/test_admin.py.
+       6
+       7 Los formularios se validan dentro de un contexto de petición POS
+         T creado a
+     … +250 lines (ctrl+o to expand)
+
+● I've created the file. Now one small fix so SEG-06 also shows its plan ID in
+  pytest's output.
+
+● Update(tests\unit\test_formularios_auth.py)
+  ⎿  Added 6 lines, removed 2 lines
+      252 
+      253 
+      254  @pytest.mark.media
+      255 -def test_seg06_ruta_interna():                                
+      255 +@pytest.mark.parametrize(                                     
+      256 +    "destino",                                                
+      257 +    [pytest.param("/salas/", id="SEG-06-ruta-relativa")],     
+      258 +)                                                             
+      259 +def test_seg06_ruta_interna(destino):                         
+      260      """SEG-06: una ruta relativa de la aplicación es interna."
+           ""
+      257 -    assert _es_ruta_interna("/salas/") is True                
+      261 +    assert _es_ruta_interna(destino) is True                  
+
+● He creado tests/unit/test_formularios_auth.py, que cubre FRM-01 a FRM-06,
+  SEG-05 y SEG-06. No he ejecutado los tests y no he cambiado nada de app/. Al
+  leer el código no he visto ningún error de la app que deba hacer fallar
+  alguno.
+
+  Cómo están hechas:
+  - Formularios: cada caso parte de unos datos válidos y cambia un solo campo.
+    Se valida dentro de app.test_request_context(method="POST", data=...).
+  - Errores: en los casos inválidos compruebo que validate() es False y que el
+    error está solo en el campo modificado. En los válidos, que no hay ningún
+    error. El mensaje exacto solo lo compruebo en FRM-03, que es el único caso
+    en el que lo da el plan.
+  - Valores límite: en FRM-02, el motivo con 2 y 201 caracteres y con solo
+    espacios no es válido; con 3 y 200 sí. En FRM-04 entran todos los límites
+    del plan: nombre 1/61 no y 2/60 sí, aforo 0/51 no y 1/50 sí, descripción 501
+    no y 500 sí.
+  - Marcadores e ids: todos los tests llevan @pytest.mark.media (según §2) y
+    cada caso lleva un id con el código del plan, por ejemplo FRM-04-aforo-51 o
+    SEG-05-none.
+
+  Tres cosas que no pide el plan y debes aprobar:
+  1. En SalaForm, el helper pone equipamientos.choices = [] antes de validar,
+     como hace la vista. Sin eso, WTForms lanza TypeError porque las opciones
+     valen None.
+  2. En FRM-05 he añadido un caso de control con un email válido
+     (FRM-05-control-email-valido). Sirve para comprobar que los otros dos
+     fallan por el email y no por el resto de datos. Si prefieres no tenerlo, lo
+     quito.
+  3. FRM-01 es un test sin parametrize, porque no recibe ningún dato de entrada.
+
+  Resumen: He creado el archivo con 26 casos. Prueba pytest
+  tests/unit/test_formularios_auth.py -v y pytest -m media y pásame el
+  resultado. Revisa sobre todo si apruebas los puntos 1 y 2.
+
+> Apruebo los dos añadidos; ejecuté los tests y salen 28, no 26.
+
+● Tienes razón: son 28, y el error estaba en el número que te di, no en el
+  archivo. Desglose por caso:
+
+  ┌────────┬───────────────────────────────────────┐
+  │  Caso  │                 Tests                 │
+  ├────────┼───────────────────────────────────────┤
+  │ FRM-01 │ 1                                     │
+  ├────────┼───────────────────────────────────────┤
+  │ FRM-02 │ 5 (2, 201, solo espacios, 3, 200)     │
+  ├────────┼───────────────────────────────────────┤
+  │ FRM-03 │ 1                                     │
+  ├────────┼───────────────────────────────────────┤
+  │ FRM-04 │ 10 (5 no válidos + 5 límites válidos) │
+  ├────────┼───────────────────────────────────────┤
+  │ FRM-05 │ 3 (sin @, 121 caracteres, control)    │
+  ├────────┼───────────────────────────────────────┤
+  │ FRM-06 │ 2                                     │
+  ├────────┼───────────────────────────────────────┤
+  │ SEG-05 │ 5                                     │
+  ├────────┼───────────────────────────────────────┤
+  │ SEG-06 │ 1                                     │
+  ├────────┼───────────────────────────────────────┤
+  │ Total  │ 28                                    │
+  └────────┴───────────────────────────────────────┘
+
+  No hay ningún test duplicado ni que sobre: cada uno corresponde a un valor del
+  plan o a uno de los dos añadidos que has aprobado.
+
+  Resumen: No he modificado nada; solo he corregido el recuento, que es 28 y no
+  26. Si en tu ejecución pasaron los 28, el archivo está listo. Si alguno falló,
+  pásame la salida.
+
+> Crea tests/integration/test_auth.py con pruebas de integración de
+  autenticación usando el cliente de pruebas de Flask y las fixtures/helpers de
+  tests/conftest.py (client, socio, inactivo, login, logout), siguiendo
+  docs/plan_pruebas.md §5.11: SEG-01, SEG-03, SEG-04 y SEG-07 a SEG-11.
+  Comprueba códigos de estado, la cabecera Location de las redirecciones y los
+  mensajes exactos que indica el plan. Para SEG-11 crea en el propio archivo
+  una subclase de TestConfig con WTF_CSRF_ENABLED = True y su propia app
+  (create_all/drop_all), y comprueba que un POST de login sin token devuelve
+  400. Para SEG-07, verifica que tras el login no se redirige a la web externa.
+  Usa parametrize con ids del plan donde haya varios casos (SEG-09: contraseña
+  incorrecta y email inexistente con el mismo mensaje) y la prioridad media de
+  §2. No modifiques nada de app/; si crees que un test falla por un error de
+  la app, avísame y no lo corrijas. Modifica solo ese archivo. No ejecutes
+  comandos.
+
+  Searched for 4 patterns, read 5 files (ctrl+o to expand)
+
+● Ya he leído auth.py, la configuración y el plan. Antes de escribir el archivo
+  tengo que consultarte una cosa sobre las prioridades.
+
+● Answered Claude's questions:
+  ⎿  · Pides marcar todos los tests de test_auth.py con prioridad media según
+     §2, pero §2 del plan pone en ALTA la «Autorización: login_required … cuenta
+     desactivada», es decir, SEG-01 (ruta protegida sin sesión) y SEG-10
+     (cuenta desactivada). El login, el logout, _es_ruta_interna y CSRF (SEG-03,
+     04, 07, 08, 09 y 11) sí son media. ¿Qué marcador uso? → Seguir §2
+     (Recomendado)
+
+● Write(tests\integration\test_auth.py)
+  ⎿  Wrote 275 lines to tests\integration\test_auth.py
+       1 """Pruebas de integración de la autenticación (RF-01, RNF-05).
+       2
+       3 Siguen los casos de docs/plan_pruebas.md, §5.11, que el plan asi
+         gna a este
+       4 archivo (§6.2): SEG-01, SEG-03, SEG-04 y SEG-07 a SEG-11. SEG-05
+          y SEG-06
+       5 van en tests/unit/test_formularios_auth.py, y SEG-02 y SEG-13 en
+       6 tests/integration/test_admin.py.
+       7
+       8 Las peticiones se hacen con el cliente de pruebas de Flask y las
+     … +268 lines (~8 KB) (ctrl+o to expand)
+
+● Le he dado a cada test el marcador que pone §2, como elegiste. El archivo está
+  creado: tests/integration/test_auth.py. Tiene 10 casos (SEG-01 ×2, SEG-03,
+  SEG-04, SEG-07, SEG-08, SEG-09 ×2, SEG-10 y SEG-11), pero no lo he ejecutado.
+  No he cambiado nada de app/ y, al leer el código, no veo ningún error de la
+  app que haga fallar estos tests.
+
+  Qué comprueba cada caso:
+  - SEG-01 (alta), para /salas/ y /reservas/mis-reservas: sin sesión devuelve
+    302 a /login y el parámetro next guarda la ruta pedida.
+  - SEG-03: GET /logout con sesión devuelve 405 y la sesión sigue abierta.
+  - SEG-04: POST /logout devuelve 302 a /login y después ya no hay sesión.
+  - SEG-07: con next=https://otro.com, la redirección va a /salas/, sin dominio
+    externo y sin "otro.com" en Location.
+  - SEG-08: con "  ANA@Coworking.TEST " hace 302 a /salas/ y la sesión queda
+    iniciada.
+  - SEG-09 (contraseña incorrecta y email inexistente): devuelve 200, aparece
+    "Email o contraseña incorrectos" en los dos casos y no se inicia sesión.
+  - SEG-10 (alta): devuelve 200, aparece "Cuenta desactivada" y no se inicia
+    sesión.
+  - SEG-11: usa una subclase TestConfigConCsrf y una fixture app_con_csrf propia
+    (create_all/drop_all). Un POST /login sin token devuelve 400.
+
+  Qué conviene que revises:
+  - Cómo se comprueba la sesión: la función hay_sesion_iniciada pide /salas/.
+    Con sesión espera 200 y sin ella una redirección al login. SEG-03, 04, 08,
+    09 y 10 dependen de que el listado se muestre sin errores con la BD vacía.
+  - Ids en casos únicos: también he usado parametrize en los casos de un solo
+    valor, para que todos los tests lleven el id del plan.
+
+  Resumen: He creado test_auth.py con 10 casos: SEG-01 y SEG-10 con marcador
+  alta y el resto con media. Ejecuta pytest tests/integration/test_auth.py -v y
+  pytest -m alta, y pásame el resultado.
+
+> Crea tests/integration/test_reservas.py con pruebas de integración de las
+  rutas de app/blueprints/reservas.py usando el cliente de Flask y las
+  fixtures/helpers de tests/conftest.py, siguiendo docs/plan_pruebas.md (fila
+  de test_reservas.py en §6 y SEG-12 de §5.11): crear una reserva válida por
+  POST /reservas/nueva/<sala_id> (se guarda y redirige), un caso que viola
+  RN-01 y otro que viola RN-06 por la ruta (no se guarda y el mensaje del
+  diseño aparece en la página), "Mis reservas" mostrando próximas, pasadas y
+  canceladas (RF-06), cancelación por el socio con más de 24 h (RF-07) y
+  rechazo a menos de 24 h con la reserva insertada directamente en la BD, y
+  SEG-12 (cancelar una reserva ajena devuelve 404 y la reserva sigue activa).
+  Importante: las rutas crean ReservaService() sin ahora, así que usan la hora
+  real; calcula las fechas relativas a datetime.now() (por ejemplo con
+  proximo_dia_semana) y no con AHORA, y explícame cómo evitas que el test
+  dependa del día u hora en que se ejecuta. Usa parametrize con ids del plan y
+  la prioridad de §2 (SEG-12 alta; el resto media). No modifiques nada de app/;
+  si crees que un test falla por un error de la app, avísame y no lo corrijas.
+  Modifica solo ese archivo. No ejecutes comandos.
+
+  Searched for 2 patterns, read 4 files (ctrl+o to expand)
+
+● Write(tests\integration\test_reservas.py)
+  ⎿  Wrote 363 lines to tests\integration\test_reservas.py
+       1 """Pruebas de integración de las rutas de reservas (RF-04, RF-06
+         , RF-07).
+       2
+       3 Siguen docs/plan_pruebas.md, §6.2 (fila de test_reservas.py) y S
+         EG-12 de
+       4 §5.11:
+       5
+       6 - Alta por POST /reservas/nueva/<sala_id>: una reserva válida, u
+         n caso que
+       7   incumple RN-01 y otro que incumple RN-06.
+     … +356 lines (ctrl+o to expand)
+
+● Ahora repaso el archivo: hay una función auxiliar con un nombre poco claro y
+  una expresión mal formateada.
+
+● Update(tests\integration\test_reservas.py)
+  ⎿  Added 4 lines, removed 4 lines
+      110      inicio = re.search(rf"<h2[^>]*>\s*{titulo}\b", html)
+      111      assert inicio is not None, f"No se encuentra la sección {t
+           itulo}"
+      112      siguiente = html.find("<h2", inicio.end())
+      113 -    return html[inicio.start():] if siguiente == -1 else html[
+      114 -        inicio.start():siguiente                              
+      115 -    ]                                                         
+      113 +    if siguiente == -1:                                       
+      114 +        return html[inicio.start():]                          
+      115 +    return html[inicio.start():siguiente]                     
+      116 
+      117 
+      118 -def mensajes_de_la_pagina(client):                            
+      118 +def abrir_mis_reservas(client):                               
+      119      """Abre "Mis reservas" y devuelve su HTML (con los mensaje
+           s flash)."""
+      120      respuesta = client.get(RUTA_MIS_RESERVAS)
+      121      assert respuesta.status_code == 200
+
+● Update(tests\integration\test_reservas.py)
+  ⎿  Added 1 line, removed 1 line
+      265      )
+      266      login(client, EMAIL_SOCIO, PASSWORD_SOCIO)
+      267 
+      268 -    html = mensajes_de_la_pagina(client)                      
+      268 +    html = abrir_mis_reservas(client)                         
+      269 
+      270      proximas = seccion(html, "Próximas")
+      271      pasadas = seccion(html, "Pasadas")
+
+● Update(tests\integration\test_reservas.py)
+  ⎿  Added 1 line, removed 1 line
+      334 
+      335      assert respuesta.status_code == 302
+      336      assert respuesta.headers["Location"].endswith(RUTA_MIS_RES
+           ERVAS)
+      337 -    assert MSG_ANTELACION_CANCELAR in mensajes_de_la_pagina(cl
+          -ient)                                                         
+      337 +    assert MSG_ANTELACION_CANCELAR in abrir_mis_reservas(clien
+          +t)                                                            
+      338      assert leer_reserva(reserva_id).estado == ESTADO_ACTIVA
+      339 
+      340 
+
+● He creado tests/integration/test_reservas.py con 7 casos; no lo he ejecutado.
+  No he cambiado nada de app/ y, al leer el código, no he visto ningún error de
+  la app que deba hacer fallar estos tests.
+
+  id: RF-04-reserva-valida
+  Prioridad: media
+  Qué comprueba: 302 a "Mis reservas" y 1 reserva activa guardada con los
+    datos enviados
+  ────────────────────────────────────────
+  id: RF-04-RN-01-solape
+  Prioridad: media
+  Qué comprueba: Ya existe una reserva de 10:00 a 11:00 de otro socio y se
+    pide de 10:30 a 11:30: 200, aparece "La sala ya está reservada entre 10:00
+    y 11:00" y sigue habiendo 1 reserva
+  ────────────────────────────────────────
+  id: RF-04-RN-06-maximo-3
+  Prioridad: media
+  Qué comprueba: El socio ya tiene 3 reservas que no solapan con la nueva:
+    200, aparece "Has alcanzado el máximo de 3 reservas activas" y siguen
+    siendo 3
+  ────────────────────────────────────────
+  id: RF-06-proximas-pasadas-canceladas
+  Prioridad: media
+  Qué comprueba: Cada reserva aparece solo en su sección de la página, buscada
+    por su motivo
+  ────────────────────────────────────────
+  id: RF-07-cancelar-con-mas-de-24h
+  Prioridad: media
+  Qué comprueba: 302, la reserva pasa a cancelada con cancelada_por_id del
+    socio y sigue en la BD
+  ────────────────────────────────────────
+  id: RF-07-cancelar-con-menos-de-24h
+  Prioridad: media
+  Qué comprueba: 302, aparece "Solo se puede cancelar con 24 h de antelación"
+    y la reserva sigue activa
+  ────────────────────────────────────────
+  id: SEG-12-cancelar-reserva-ajena
+  Prioridad: alta
+  Qué comprueba: 404 y la reserva sigue activa
+
+  El plan no da ids a los flujos de RF-04, RF-06 y RF-07, así que he formado los
+  ids con el requisito y la regla.
+
+  Cómo evito depender del día y la hora de ejecución. Las rutas usan
+  datetime.now(), así que ningún test usa AHORA:
+  - Reservas futuras: van en proximo_dia_semana(MARTES), un martes a 30 días o
+    más. Siempre es futuro, siempre está a más de 24 h y siempre es laborable de
+    08:00 a 20:00, con la fixture horario. Las horas (09:00–16:00) están lejos
+    de la medianoche, y el margen de 30 días cubre que el día cambie durante la
+    ejecución.
+  - Reserva pasada: se inserta con crear_reserva_bd 30 días antes de hoy.
+  - Reserva a menos de 24 h: se inserta con crear_reserva_bd a datetime.now() +
+    12 h, que siempre es futura y siempre está a menos de 24 h. Si se ejecuta de
+    noche puede caer fuera del horario de apertura, pero no importa:
+    crear_reserva_bd no aplica reglas y la cancelación solo comprueba la
+    antelación.
+  - Reglas que no se prueban: en los casos de RN-01 y RN-06 los datos están
+    preparados para que solo falle la regla que se prueba.
+
+  Qué conviene que revises:
+  - Secciones de RF-06: la función seccion() localiza cada parte de "Mis
+    reservas" por su <h2> (Próximas, Pasadas, Canceladas). Si se cambia la
+    plantilla, habría que ajustarla.
+  - Mensaje de RN-07: el mensaje se envía como flash, así que se comprueba
+    abriendo "Mis reservas" después de la redirección.
+  - Ids leídos antes del login: guardo los ids que necesito antes de iniciar
+    sesión y vuelvo a leer la reserva de la BD con expire_all(). Así se evita
+    usar valores en caché de la sesión de SQLAlchemy.
+
+  Resumen: He creado test_reservas.py con 7 casos: SEG-12 con marcador alta y el
+  resto con media, todos con fechas relativas a hoy. Ejecuta pytest
+  tests/integration/test_reservas.py -v y pásame el resultado.
+
+> Revisé los tres puntos y los acepto
+
+● Gracias. Los tres puntos quedan tal como están en
+  tests/integration/test_reservas.py: la función seccion(), la comprobación del
+  mensaje de RN-07 en "Mis reservas" y la lectura de la reserva con
+  expire_all().
+
+  Resumen: No he cambiado nada en esta respuesta. Cuando ejecutes pytest
+  tests/integration/test_reservas.py -v, pásame la salida para revisar si falla
+  algún test y si el error es del test o de la app (plan, §7.1).
+
+> (.venv) PS F:\UNIR\GCDS_IA\reservasalas> pytest
+  tests/integration/test_reservas.py -v | Tee-Object
+  docs\evidencias_act2\pytest_T4b.txt
+  ============================= test session starts
+  =============================
+  platform win32 -- Python 3.14.8, pytest-9.0.3, pluggy-1.7.0 --
+  F:\UNIR\GCDS_IA\reservasalas\.venv\Scripts\python.exe
+  cachedir: .pytest_cache
+  rootdir: F:\UNIR\GCDS_IA\reservasalas
+  configfile: pytest.ini
+  plugins: cov-7.1.0, playwright-0.10.0
+  collecting ... collected 7 items
+
+  tests/integration/test_reservas.py::test_rf04_crear_reserva_valida[RF-04-rese
+  rva-valida] PASSED [ 14%]
+  tests/integration/test_reservas.py::test_rf04_rn01_solape_por_la_ruta[RF-04-R
+  N-01-solape] PASSED [ 28%]
+  tests/integration/test_reservas.py::test_rf04_rn06_maximo_por_la_ruta[RF-04-R
+  N-06-maximo-3] PASSED [ 42%]
+  tests/integration/test_reservas.py::test_rf06_mis_reservas_por_secciones[RF-0
+  6-proximas-pasadas-canceladas] PASSED [ 57%]
+  tests/integration/test_reservas.py::test_rf07_cancelar_con_mas_de_24h[RF-07-c
+  ancelar-con-mas-de-24h] PASSED [ 71%]
+  tests/integration/test_reservas.py::test_rf07_cancelar_con_menos_de_24h[RF-07
+  -cancelar-con-menos-de-24h] PASSED [ 85%]
+  tests/integration/test_reservas.py::test_seg12_cancelar_reserva_ajena[SEG-12-
+  cancelar-reserva-ajena] PASSED [100%]
+
+  ============================== 7 passed in 3.85s
+  ==============================
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas>
+
+● Los 7 tests de tests/integration/test_reservas.py pasan, incluido SEG-12, que
+  es de prioridad alta. No hay que corregir nada ni en los tests ni en app/.
+
+  Un detalle sobre la evidencia: en Windows PowerShell 5.1, Tee-Object guarda el
+  archivo en UTF-16. Si al abrir docs\evidencias_act2\pytest_T4b.txt en otro
+  programa ves caracteres raros o espacios entre las letras, es por esa
+  codificación, no por un error de los tests.
+
+  Resumen: He revisado la salida: 7 de 7 tests pasan en 3,85 s y no he
+  modificado ningún archivo. Cuando quieras, pásame la siguiente petición del
+  plan.
+
+> Crea tests/integration/test_salas.py con pruebas de integración de
+  app/blueprints/salas.py, siguiendo docs/plan_pruebas.md §5.10 (OCU-01 a
+  OCU-09) y la fila de test_salas.py en §6: además, el listado de salas con el
+  filtro Y de equipamiento (una sala aparece solo si tiene todos los
+  equipamientos marcados) y el aforo mínimo, usando las fixtures sala,
+  sala_pequena, sala_inactiva y equipamientos. Para la rejilla usa el parámetro
+  ?dia= con fechas relativas a hoy (proximo_dia_semana para martes, sábado y
+  domingo), no AHORA. Para contar las franjas de OCU-02/03 y comprobar OCU-01,
+  apóyate en la plantilla real de app/templates/salas/ y explícame qué elemento
+  del HTML identificas como franja. En OCU-05 comprueba que el nombre del
+  titular y el motivo NO aparecen en el HTML. Prioridades según §2: OCU-* media
+  (privacidad incluida) y el filtro Y, el aforo mínimo y OCU-09 baja. Usa
+  parametrize con ids del plan. No modifiques nada de app/; si crees que un
+  test falla por un error de la app, avísame y no lo corrijas. Modifica solo
+  ese archivo. No ejecutes comandos.
+
+  Searched for 1 pattern, read 4 files (ctrl+o to expand)
+
+● Write(tests\integration\test_salas.py)
+  ⎿  Wrote 434 lines to tests\integration\test_salas.py
+       1 """Pruebas de integración de las rutas de salas (RF-02, RF-03).
+       2
+       3 Siguen docs/plan_pruebas.md, §5.10 (OCU-01 a OCU-09) y la fila d
+         e
+       4 test_salas.py en §6.2:
+       5
+       6 - Listado de salas con el filtro Y de equipamiento (decisión 18)
+          y el aforo
+       7   mínimo (RF-02). El plan no les da ids; aquí se usan ids que em
+         piezan por
+     … +427 lines (ctrl+o to expand)
+● Me falta corregir una línea de más de 79 caracteres (PEP 8).
+
+● Update(tests\integration\test_salas.py)
+  ⎿  Added 4 lines, removed 1 line
+      142 
+      143  def nombres_de_salas(pagina):
+      144      """Devuelve el conjunto de nombres de sala que muestra el 
+           listado."""
+      145 -    return {unescape(nombre).strip() for nombre in PATRON_NOMB
+          -RE_SALA.findall(pagina)}                                      
+      145 +    return {                                                  
+      146 +        unescape(nombre).strip()                              
+      147 +        for nombre in PATRON_NOMBRE_SALA.findall(pagina)      
+      148 +    }                                                         
+      149 
+      150 
+      151  # ------------------------------------------------------------
+           ----------
+
+● He creado tests/integration/test_salas.py con 16 casos; no lo he ejecutado. No
+  he cambiado nada de app/ y, al leer el código, no veo ningún error de la app
+  que deba hacer fallar estos tests.
+
+  Qué identifico como franja. En detalle.html
+  (app/templates/salas/detalle.html#L93-L98) cada franja es una fila <tr> del
+  <tbody> con este formato:
+  <tr class="table-success|table-primary|table-danger">
+      <td class="text-nowrap">HH:MM–HH:MM</td>
+      <td>texto</td>
+  </tr>
+  - Clase de la fila: indica el estado. table-success es una franja libre,
+    table-primary una reserva propia y table-danger una reserva ajena.
+  - Primera celda: el intervalo de la franja.
+  - Segunda celda: el texto ("Libre", "Ocupado", "Tu reserva" o titular y
+    motivo).
+  - Cómo la leo: leer_franjas() extrae esas filas con una expresión regular que
+    exige una de esas tres clases. La fila de la cabecera (<thead>) no lleva
+    clase, así que no se cuenta.
+
+  Casos:
+
+  id: RF-02-sin-filtro, -filtro-Y-solo-proyector,
+    -filtro-Y-proyector-y-pizarra
+  Prioridad: baja
+  Qué comprueba: Con los dos equipamientos marcados solo aparece Sala Mediana;
+    un filtro O mostraría también Sala Pequeña. La sala desactivada no aparece
+    nunca
+  ────────────────────────────────────────
+  id: RF-02-aforo-minimo-2-inclusive, -3, -7-ninguna
+  Prioridad: baja
+  Qué comprueba: Solo salen las salas activas con aforo ≥ mínimo; con 7 no
+    sale ninguna y aparece "No hay salas que cumplan el filtro."
+  ────────────────────────────────────────
+  id: OCU-01
+  Prioridad: media
+  Qué comprueba: Con una reserva de 10:00 a 11:00, las franjas de 10:00 y
+    10:30 aparecen ocupadas y las de 09:30 y 11:00 libres
+  ────────────────────────────────────────
+  id: OCU-02 / OCU-03
+  Prioridad: media
+  Qué comprueba: 24 franjas el martes (08:00–20:00) y 10 el sábado
+    (09:00–14:00), con la primera y la última correctas
+  ────────────────────────────────────────
+  id: OCU-04
+  Prioridad: media
+  Qué comprueba: El domingo aparece el aviso "Cerrado" y no hay franjas
+  ────────────────────────────────────────
+  id: OCU-05
+  Prioridad: media
+  Qué comprueba: El socio ve "Ocupado" y ni "Luis Pérez" ni el motivo aparecen
+    en el HTML
+  ────────────────────────────────────────
+  id: OCU-06 / OCU-07
+  Prioridad: media
+  Qué comprueba: El socio ve "Tu reserva" en las suyas; el admin ve titular y
+    motivo
+  ────────────────────────────────────────
+  id: OCU-08-socio-404 / -admin-200
+  Prioridad: media
+  Qué comprueba: La sala desactivada da 404 al socio y 200 al admin
+  ────────────────────────────────────────
+  id: OCU-09
+  Prioridad: baja
+  Qué comprueba: Con ?dia=no-es-fecha aparece el aviso "La fecha no es válida"
+    y el campo de día muestra hoy
+
+  Reloj: siempre envío ?dia= explícito, calculado con proximo_dia_semana
+  (martes, sábado y domingo a 30 días o más). OCU-09 es la excepción, porque
+  comprueba justamente que se muestra hoy. Ahí acepto la fecha tomada antes o
+  después de la petición, por si el test se ejecuta justo a medianoche.
+
+  Qué conviene que revises:
+  - Dependencia de la plantilla: el conteo de franjas y la lectura de nombres en
+    el listado (<h2 class="card-title h5">) dependen de cómo está escrita la
+    plantilla. Si se cambia el HTML, habría que ajustar las expresiones
+    regulares.
+  - Ids nuevos: el plan no da ids al filtro Y ni al aforo mínimo, así que he
+    formado los ids con RF-02-....
+
+  Resumen: He creado test_salas.py con 16 casos: los OCU-01 a OCU-08 con
+  prioridad media, y el filtro Y, el aforo mínimo y OCU-09 con baja. Ejecuta
+  pytest tests/integration/test_salas.py -v y pásame el resultado.
+
+> Acepto; salida:
+  tests/integration/test_salas.py::test_rf02_filtro_y_de_equipamiento[RF-02-fil
+  tro-Y-solo-proyector] PASSED [ 12%]
+  tests/integration/test_salas.py::test_rf02_filtro_y_de_equipamiento[RF-02-fil
+  tro-Y-proyector-y-pizarra] PASSED [ 18%]
+  tests/integration/test_salas.py::test_rf02_aforo_minimo[RF-02-aforo-minimo-2-
+  inclusive] PASSED [ 25%]
+  tests/integration/test_salas.py::test_rf02_aforo_minimo[RF-02-aforo-minimo-3]
+  PASSED [ 31%]
+  tests/integration/test_salas.py::test_rf02_aforo_minimo[RF-02-aforo-minimo-7-
+  ninguna] PASSED [ 37%]
+  tests/integration/test_salas.py::test_ocu01_franjas_ocupadas[OCU-01-reserva-1
+  0-a-11] PASSED [ 43%]
+  tests/integration/test_salas.py::test_ocu02_03_numero_de_franjas[OCU-02-marte
+  s-24-franjas] PASSED [ 50%]
+  tests/integration/test_salas.py::test_ocu02_03_numero_de_franjas[OCU-03-sabad
+  o-10-franjas] PASSED [ 56%]
+  tests/integration/test_salas.py::test_ocu04_domingo_cerrado[OCU-04-domingo-ce
+  rrado] PASSED [ 62%]
+  tests/integration/test_salas.py::test_ocu05_socio_ve_solo_ocupado[OCU-05-soci
+  o-reserva-ajena] PASSED [ 68%]
+  tests/integration/test_salas.py::test_ocu06_socio_ve_tu_reserva[OCU-06-socio-
+  reserva-propia] PASSED [ 75%]
+  tests/integration/test_salas.py::test_ocu07_admin_ve_titular_y_motivo[OCU-07-
+  admin-titular-y-motivo] PASSED [ 81%]
+  tests/integration/test_salas.py::test_ocu08_sala_desactivada[OCU-08-socio-404
+  ] PASSED [ 87%]
+  tests/integration/test_salas.py::test_ocu08_sala_desactivada[OCU-08-admin-200
+  ] PASSED [ 93%]
+  tests/integration/test_salas.py::test_ocu09_dia_no_valido[OCU-09-dia-no-valid
+  o] PASSED [100%]
+
+  ============================= 16 passed in 4.79s
+  ==============================
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas>
+
+● Los 16 tests de tests/integration/test_salas.py pasan, así que no hay nada que
+  corregir ni en los tests ni en app/.
+
+  En lo que has pegado se ven 15 líneas, porque falta la primera:
+  test_rf02_filtro_y_de_equipamiento[RF-02-sin-filtro-solo-activas] (al 6 %). El
+  resumen sí dice "16 passed", así que también pasó. Si vas a guardar esta
+  salida como evidencia, comprueba que el archivo la incluye.
+
+  Resumen: He revisado la salida: 16 de 16 tests pasan y no he modificado ningún
+  archivo. Antes de guardar la evidencia, revisa que el texto esté completo.
+
+> Crea tests/integration/test_admin.py con pruebas de integración de
+  app/blueprints/admin.py usando el cliente de Flask y las fixtures/helpers de
+  tests/conftest.py, siguiendo docs/plan_pruebas.md (fila de test_admin.py en
+  §6): SEG-02 (un socio recibe 403 en las rutas de /admin/, parametrizando
+  varias GET y POST), SEG-13 (regresión XSS, detalle en §5.11.1), RN08-02
+  (desactivar una sala con reservas futuras: siguen activas), RN08-03
+  (reactivar y volver a poder reservar), FRM-07 (crear una sala con un nombre
+  que ya existe con otras mayúsculas: "Ya existe una sala con ese nombre."),
+  alta y edición de salas, listado de reservas del admin con filtro por sala y
+  fecha, y cancelación por el admin. Para SEG-13 inserta la sala directamente
+  en la BD con el nombre x')||alert(1)||(' y comprueba sobre
+  respuesta.get_data(as_text=True) las tres condiciones de §5.11.1, escribiendo
+  la forma escapada con tojson como cadena raw r"x')||alert(1)||('". Fechas
+  relativas a datetime.now(), no AHORA. Prioridades según §2: SEG-02 y SEG-13
+  alta; el resto media. Usa parametrize con ids del plan. No modifiques nada de
+  app/; si crees que un test falla por un error de la app, avísame y no lo
+  corrijas. Modifica solo ese archivo. No ejecutes comandos.
+
+  Read 4 files (ctrl+o to expand)
+
+● He leído admin.py y sus plantillas. En la petición, la forma escapada con
+  tojson no coincide con §5.11.1, probablemente por barras perdidas al pegar,
+  así que la señalaré al final. Ahora escribo el archivo. · summary
+
+● Write(tests\integration\test_admin.py)
+  ⎿  Wrote 493 lines to tests\integration\test_admin.py
+       1 """Pruebas de integración de las rutas de administración (RF-08,
+          RF-10).
+       2
+       3 Siguen docs/plan_pruebas.md, fila de test_admin.py en §6.2:
+       4
+       5 - SEG-02: un socio recibe 403 en las rutas de /admin/ (GET y POS
+         T).
+       6 - SEG-13: regresión del XSS del confirm() de admin/salas.html (§
+         5.11.1).
+       7 - RN08-02 y RN08-03: desactivar una sala con reservas futuras (s
+     … +487 lines (~16 KB) (ctrl+o to expand)
+
+● Corrijo las líneas que pasan de 79 caracteres.
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 3 lines, removed 1 line
+      245      "hora",
+      246      [pytest.param(10, id="RN08-02-desactivar-mantiene-reservas
+           ")],
+      247  )
+      248 -def test_rn08_02_desactivar_mantiene_reservas(client, socio, a
+          -dmin, sala, hora):                                            
+      248 +def test_rn08_02_desactivar_mantiene_reservas(                
+      249 +    client, socio, admin, sala, hora                          
+      250 +):                                                            
+      251      """RN08-02: al desactivar una sala, sus reservas futuras s
+           iguen activas."""
+      252      dia = proximo_dia_semana(MARTES)
+      253      reserva = crear_reserva_bd(socio, sala, en(dia, hora), en(
+           dia, hora + 1))
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 5 lines, removed 1 line
+      378  @pytest.mark.media
+      379  @pytest.mark.parametrize(
+      380      "nombre_repetido",
+      381 -    [pytest.param(NOMBRE_SALA.swapcase(), id="FRM-07-nombre-co
+          -n-otras-mayusculas")],                                        
+      381 +    [                                                         
+      382 +        pytest.param(                                         
+      383 +            NOMBRE_SALA.swapcase(), id="FRM-07-nombre-con-otra
+          +s-mayusculas"                                                 
+      384 +        ),                                                    
+      385 +    ],                                                        
+      386  )
+      387  def test_frm07_nombre_repetido(client, admin, sala, nombre_rep
+           etido):
+      388      """FRM-07: no se crea una sala con un nombre que ya existe
+           .
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 3 lines, removed 1 line
+      476      inicio = datetime.now().replace(second=0, microsecond=0) +
+            timedelta(
+      477          hours=horas_hasta_el_inicio
+      478      )
+      479 -    reserva = crear_reserva_bd(socio, sala, inicio, inicio + t
+          -imedelta(hours=1))                                            
+      479 +    reserva = crear_reserva_bd(                               
+      480 +        socio, sala, inicio, inicio + timedelta(hours=1)      
+      481 +    )                                                         
+      482      reserva_id, sala_id, admin_id = reserva.id, sala.id, admin
+           .id
+      483      dia_filtro = inicio.date().isoformat()
+      484      login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+
+● He creado tests/integration/test_admin.py con 18 casos; no lo he ejecutado. No
+  he cambiado nada de app/ y, al leer el código, no veo ningún error de la app
+  que deba hacer fallar estos tests.
+
+  SEG-13 usa la forma escapada del plan, no la de la petición. En tu petición,
+  la forma escapada con tojson aparece como r"x')||alert(1)||('". Eso es
+  exactamente el nombre literal sin escapar, así que el test exigiría a la vez
+  que esté y que no esté en la página. He usado la forma de §5.11.1,
+  r"x\u0027)||alert(1)||(\u0027", que es la que genera tojson. Supongo que las
+  barras invertidas se perdieron al pegar; confírmame que es así.
+
+  Casos:
+
+  id: SEG-02-* (9)
+  Prioridad: alta
+  Qué comprueba: El socio recibe 403 en las rutas GET (salas, nueva, editar,
+    reservas) y POST (nueva, editar, desactivar, reactivar, cancelar). Uso una
+    sala y una reserva que existen, para que el 403 no se confunda con un 404,
+    y compruebo que no cambian
+  ────────────────────────────────────────
+  id: SEG-13-xss-confirm-salas
+  Prioridad: alta
+  Qué comprueba: Con la sala insertada en la BD, el nombre literal no aparece,
+    sí aparece x\u0027)… (onsubmit) y sí aparece x&#39;)… (texto del enlace)
+  ────────────────────────────────────────
+  id: RN08-02-desactivar-mantiene-reservas
+  Prioridad: media
+  Qué comprueba: 302 a /admin/salas, la sala queda inactiva y su reserva
+    futura sigue activa
+  ────────────────────────────────────────
+  id: RN08-03-reactivar-y-reservar
+  Prioridad: media
+  Qué comprueba: Antes de reactivar, la reserva se rechaza con "La sala no
+    está disponible"; el admin reactiva la sala y el socio ya puede reservar
+  ────────────────────────────────────────
+  id: RF-08-alta-de-sala
+  Prioridad: media
+  Qué comprueba: La sala se crea activa, con los datos enviados y con Pizarra
+    como equipamiento
+  ────────────────────────────────────────
+  id: RF-08-edicion-de-sala
+  Prioridad: media
+  Qué comprueba: Cambian el nombre, el aforo y la descripción
+  ────────────────────────────────────────
+  id: FRM-07-nombre-con-otras-mayusculas
+  Prioridad: media
+  Qué comprueba: Con "sALA mEDIANA" aparece "Ya existe una sala con ese
+    nombre." y no se crea ninguna sala
+  ────────────────────────────────────────
+  id: RF-10-filtro-por-dia / -por-dia-y-sala
+  Prioridad: media
+  Qué comprueba: Solo salen las reservas del día y, con filtro, solo las de
+    esa sala. Las distingo por el motivo, porque los nombres de las salas
+    también salen en el desplegable
+  ────────────────────────────────────────
+  id: RF-10-admin-cancela-a-menos-de-24h
+  Prioridad: media
+  Qué comprueba: La reserva se cancela a nombre del admin y la redirección
+    conserva dia y sala_id
+
+  Qué conviene que revises:
+  - Prioridad de RN08-02 y RN08-03: les he puesto media porque §2 pone en media
+    "RF-08: desactivar y reactivar". El RN-08 de prioridad alta de §2 se refiere
+    a la regla del servicio, que ya cubre RN08-01 en las pruebas unitarias.
+  - Paso añadido en RN08-03: el rechazo inicial antes de reactivar no lo pide el
+    plan literalmente. Lo he añadido para demostrar que es la reactivación la
+    que permite volver a reservar. Si no lo quieres, lo quito.
+  - Reloj: las reservas futuras van a 30 días o más con proximo_dia_semana, y el
+    listado se pide siempre con ?dia= explícito. La reserva que cancela el
+    admin está a now() + 12 h, así que se comprueba además que el admin no tiene
+    el límite de 24 h.
+
+  Resumen: He creado test_admin.py con 18 casos: SEG-02 y SEG-13 con prioridad
+  alta y el resto con media. Confírmame la forma escapada de SEG-13 y el paso
+  añadido en RN08-03, y después ejecuta pytest tests/integration/test_admin.py
+  -v y pásame el resultado.
+
+> El fallo es del test, no de la app: la salida muestra que la página contiene
+  x')||alert(1)||(' en el onsubmit, pero en tests/integration/test_admin.py la
+  línea 62 quedó como r"x')||alert(1)||('", sin barras invertidas. Es el mismo
+  problema que en el plan: tu herramienta de escritura convierte la secuencia
+  barra-u-0027 en una comilla. Construye la constante sin escribir esa
+  secuencia literal, por ejemplo XSS_ESCAPADO_TOJSON = NOMBRE_XSS.replace("'",
+  "\" + "u0027"), y añade un assert al cargar el módulo que compruebe que la
+  constante contiene una barra invertida. Confirmo además el paso añadido en
+  RN08-03 y la prioridad media de RN08-02/03. Modifica solo ese archivo. No
+  ejecutes comandos.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Line 62 lost its backslash, and the comment on lines 59-60 got garbled the
+  same way. Fixing it with chr(92) instead of writing that escape sequence out
+  literally. · summary
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 14 lines, removed 4 lines
+      56  MSG_NOMBRE_REPETIDO = "Ya existe una sala con ese nombre."
+      57  MSG_SALA_NO_DISPONIBLE = "La sala no está disponible"
+      58 
+      59 -# SEG-13 (plan, §5.11.1). Las formas escapadas se escriben como
+         - cadenas                                                       
+      60 -# raw para que Python no convierta ' en una comilla.           
+      59 +# SEG-13 (plan, §5.11.1).                                      
+      60 +# tojson convierte cada comilla simple en una barra invertida s
+         +eguida de                                                      
+      61 +# "u0027". Esa secuencia no se escribe literalmente en este arc
+         +hivo: la                                                       
+      62 +# herramienta que genera el código la convertía en una comilla,
+         + y el test                                                     
+      63 +# acababa buscando el nombre sin escapar. Por eso la barra se c
+         +onstruye con                                                   
+      64 +# chr(92) y el assert de abajo comprueba, al cargar el módulo, 
+         +que la                                                         
+      65 +# constante la contiene.                                       
+      66 +BARRA_INVERTIDA = chr(92)                                      
+      67  NOMBRE_XSS = "x')||alert(1)||('"
+      62 -XSS_ESCAPADO_TOJSON = r"x')||alert(1)||('"                     
+      63 -XSS_ESCAPADO_HTML = r"x&#39;)||alert(1)||(&#39;"               
+      68 +XSS_ESCAPADO_TOJSON = NOMBRE_XSS.replace("'", BARRA_INVERTIDA +
+         + "u0027")                                                      
+      69 +XSS_ESCAPADO_HTML = NOMBRE_XSS.replace("'", "&#39;")           
+      70 
+      71 +assert BARRA_INVERTIDA in XSS_ESCAPADO_TOJSON, (               
+      72 +    "XSS_ESCAPADO_TOJSON debe contener una barra invertida"    
+      73 +)                                                              
+      74 
+      75 +                                                               
+      76  # -------------------------------------------------------------
+          ---------
+      77  # Funciones auxiliares
+      78  # -------------------------------------------------------------
+          ---------
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● He corregido la constante de SEG-13 en tests/integration/test_admin.py:59-73
+  (tests/integration/test_admin.py#L59-L73). He vuelto a leer el archivo y esta
+  vez se ha guardado bien. Tenías razón: el fallo era del test, no de la app.
+
+  El cambio:
+  BARRA_INVERTIDA = chr(92)
+  NOMBRE_XSS = "x')||alert(1)||('"
+  XSS_ESCAPADO_TOJSON = NOMBRE_XSS.replace("'", BARRA_INVERTIDA + "u0027")
+  XSS_ESCAPADO_HTML = NOMBRE_XSS.replace("'", "&#39;")
+
+  assert BARRA_INVERTIDA in XSS_ESCAPADO_TOJSON, (...)
+  - Barra invertida: uso chr(92) en lugar de "\" + "u0027", porque "\" no es una
+    cadena válida en Python. Así no hay ninguna barra invertida en el código, y
+    la herramienta no puede volver a estropearla.
+  - Forma HTML: también la construyo con replace a partir de NOMBRE_XSS. Las dos
+    formas escapadas salen del mismo nombre y no pueden desajustarse.
+  - Assert al cargar el módulo: si la constante perdiera la barra, pytest
+    fallaría al importar el archivo, antes de ejecutar ningún test.
+  - Comentario: el comentario de encima también estaba estropeado. Lo he
+    reescrito explicando el problema sin escribir la secuencia.
+
+  Quedan aprobados el paso añadido en RN08-03 y la prioridad media de RN08-02 y
+  RN08-03.
+
+  Como dices, a docs/plan_pruebas.md le pasó lo mismo, pero no lo he tocado
+  porque solo debía modificar este archivo. Si quieres corregirlo, pídemelo en
+  una petición aparte.
+
+  Resumen: La constante de SEG-13 ya contiene la barra invertida y un assert lo
+  comprueba al cargar el módulo. Ejecuta pytest tests/integration/test_admin.py
+  -v y comprueba que SEG-13-xss-confirm-salas pasa.
+
+> Comprobé el plan en disco con grep y sí contiene la barra invertida; no lo
+  modifiques.
+
+  Salida de la prueba
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas> pytest
+  tests/integration/test_admin.py -v | Tee-Object
+  docs\evidencias_act2\pytest_T4d.txt
+  ============================= test session starts
+  =============================
+  platform win32 -- Python 3.14.8, pytest-9.0.3, pluggy-1.7.0 --
+  F:\UNIR\GCDS_IA\reservasalas\.venv\Scripts\python.exe
+  cachedir: .pytest_cache
+  rootdir: F:\UNIR\GCDS_IA\reservasalas
+  configfile: pytest.ini
+  plugins: cov-7.1.0, playwright-0.10.0
+  collecting ... collected 18 items
+
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  get-salas] PASSED [  5%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  get-nueva-sala] PASSED [ 11%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  get-editar-sala] PASSED [ 16%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  get-reservas] PASSED [ 22%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-nueva-sala] PASSED [ 27%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-editar-sala] PASSED [ 33%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-desactivar-sala] PASSED [ 38%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-reactivar-sala] PASSED [ 44%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-cancelar-reserva] PASSED [ 50%]
+  tests/integration/test_admin.py::test_seg13_regresion_xss_en_confirm[SEG-13-x
+  ss-confirm-salas] PASSED [ 55%]
+  tests/integration/test_admin.py::test_rn08_02_desactivar_mantiene_reservas[RN
+  08-02-desactivar-mantiene-reservas] PASSED [ 61%]
+  tests/integration/test_admin.py::test_rn08_03_reactivar_y_reservar[RN08-03-re
+  activar-y-reservar] PASSED [ 66%]
+  tests/integration/test_admin.py::test_rf08_alta_de_sala[RF-08-alta-de-sala]
+  PASSED [ 72%]
+  tests/integration/test_admin.py::test_rf08_edicion_de_sala[RF-08-edicion-de-s
+  ala] PASSED [ 77%]
+  tests/integration/test_admin.py::test_frm07_nombre_repetido[FRM-07-nombre-con
+  -otras-mayusculas] PASSED [ 83%]
+  tests/integration/test_admin.py::test_rf10_listado_con_filtro[RF-10-filtro-po
+  r-dia] PASSED [ 88%]
+  tests/integration/test_admin.py::test_rf10_listado_con_filtro[RF-10-filtro-po
+  r-dia-y-sala] PASSED [ 94%]
+  tests/integration/test_admin.py::test_rf10_cancelacion_por_el_admin[RF-10-adm
+  in-cancela-a-menos-de-24h] PASSED [100%]
+
+  ============================= 18 passed in 5.49s
+  ==============================
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas>
+
+● Los 18 tests de tests/integration/test_admin.py pasan, incluido
+  SEG-13-xss-confirm-salas. Eso confirma que la constante ya tiene la barra
+  invertida y que la app escapa bien el nombre en el confirm().
+
+  Gracias por comprobar el plan en disco. Si contiene la barra invertida, el
+  plan está bien y lo dejo como está.
+
+  Resumen: He revisado la salida: 18 de 18 tests pasan y no he modificado ningún
+  archivo. Con esto están completos los cuatro archivos de integración que pide
+  §6.2 (test_auth, test_reservas, test_salas y test_admin).
