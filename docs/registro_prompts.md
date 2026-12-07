@@ -1,5 +1,7 @@
 # Registro de prompts · ReservaSalas
 
+> **Quién hizo cada comprobación.** Las pruebas en el navegador las hice yo (alumno). Las comprobaciones adicionales con BD en memoria o con el cliente de pruebas de Flask (filas 4b, 4d, 5a, 5b, 7b, 8a, 8b y 9a-2) las ejecutó un asistente de apoyo (Claude, en un chat aparte, fuera de Claude Code) con scripts temporales cuya salida revisé. Solo se conservan los de los pasos 5a y 5b, en `docs/verificaciones/`. No son una suite de tests automatizados: esa es la Actividad 2.
+
 | N.º | Fecha | Paso | Objetivo | Prompt (resumen; texto literal en la exportación) | Resultado de la IA | Qué revisé | Decisión (aceptado / rechazado / corregido) | Ajuste pedido y motivo | Captura | Commit |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 0 | 06/12/2026 | Paso 0 | Validar reglas y alcance antes de programar | Pedí resumir reglas y alcance y señalar ambigüedades, sin tocar archivos | Resumen de reglas y MVP + 23 ambigüedades | Que no creara ni modificara archivos y que el alcance coincidiera con diseno.md | Aceptado | Ninguno; las ambigüedades se resuelven en el prompt 0b | claude_manual.png, vscode_claude_manual.png, cap_00.png | 40274a3 |
