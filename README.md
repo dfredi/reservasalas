@@ -140,10 +140,9 @@ despliegue en la nube ni multilenguaje.
 
 1. Las páginas de error (token CSRF caducado, 403 y 404) son las de Werkzeug,
    en inglés.
-2. ~~`app/blueprints/admin.py` conserva código sin uso (`render_template_string`
-   y `PLANTILLA_EN_CONSTRUCCION`). El texto es fijo, así que no es explotable.~~
-   **Corregido en la Actividad 2** (paso 5, prompt T5-5): se eliminó ese
-   código sin uso.
+2. Corregido en la Actividad 2 (paso 5, prompt T5-5): `app/blueprints/admin.py`
+   conservaba código sin uso (`render_template_string` y
+   `PLANTILLA_EN_CONSTRUCCION`), que se eliminó.
 3. El login responde más rápido cuando el email no existe, lo que permite
    deducir qué emails están registrados midiendo el tiempo.
 4. Un socio que conoce la URL ve el formulario de reserva de una sala
