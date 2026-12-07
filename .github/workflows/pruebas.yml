@@ -1,0 +1,62 @@
+# Integración continua de ReservaSalas (Actividad 2).
+# Ejecuta las pruebas en cada push y pull request a main:
+#   - unitarias-integracion: pytest con cobertura de ramas (los E2E quedan
+#     excluidos por addopts = -m "not e2e" en pytest.ini).
+#   - e2e: pruebas de interfaz con Playwright (pytest -m e2e) en Chromium.
+
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  unitarias-integracion:
+    name: Unitarias e integración (cobertura)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v6
+
+      - name: Instalar Python 3.14
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Ejecutar pytest con cobertura de ramas
+        run: pytest --cov=app --cov-branch --cov-report=term-missing
+
+  e2e:
+    name: Pruebas de interfaz (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v6
+
+      - name: Instalar Python 3.14
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Instalar Chromium y sus dependencias del sistema
+        run: playwright install --with-deps chromium
+
+      - name: Ejecutar pytest -m e2e
+        run: pytest -m e2e
