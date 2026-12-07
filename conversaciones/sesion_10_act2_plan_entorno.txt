@@ -1,0 +1,1117 @@
+
+> Vamos a empezar la Actividad 2: crear un entorno de pruebas automatizadas
+  para esta aplicación. Lee docs/diseno.md (§5, §5.1 y §11), app/config.py,
+  app/services/reserva_service.py, app/blueprints/ y app/forms.py. Sin crear ni
+  modificar archivos, responde: 1) qué funcionalidades críticas hay que probar
+  y con qué prioridad (alta, media, baja) según su riesgo; 2) qué niveles de
+  prueba propones (unitarias, integración, interfaz) y qué herramientas de
+  Python, teniendo en cuenta que ya existe TestConfig y que ReservaService
+  acepta un parámetro ahora; 3) qué dependencias externas pueden hacer que los
+  tests sean inestables y cómo controlarlas; 4) qué casos límite son
+  imprescindibles. No ejecutes comandos.
+
+● Voy a leer los archivos indicados.
+
+  Searched for 2 patterns, read 9 files (ctrl+o to expand)
+
+● He leído los archivos que indicaste y además he buscado create_app en
+  app/init.py (app/__init__.py), para confirmar que acepta config_class. No he
+  creado ni modificado nada y no he ejecutado comandos.
+
+  ---
+
+  1) Funcionalidades críticas y prioridad según riesgo
+
+  Riesgo = impacto si falla × probabilidad de fallo. Las reglas de negocio pesan
+  más porque el objetivo O2 es que "no existan reservas incompatibles", y §5.1
+  marca RN-01, RN-05 y RN-07 como las reglas con más casos límite.
+
+  Prioridad: Alta
+  Funcionalidad: RN-01 (solapes, intervalos semiabiertos)
+  Por qué: Es el núcleo de la aplicación. Un error de < frente a <= crea
+    dobles reservas
+  ────────────────────────────────────────
+  Prioridad: Alta
+  Funcionalidad: RN-07 (24 h inclusive) y cancelar_reserva (propietario, ya
+    cancelada, el admin no puede cancelar una reserva terminada)
+  Por qué: Es una frontera exacta y tiene permisos distintos para socio y
+    admin
+  ────────────────────────────────────────
+  Prioridad: Alta
+  Funcionalidad: RN-05 (fin > inicio, :00/:30, máximo 4 h) y RN-04 (pasado)
+  Por qué: Son comparaciones de tiempo, donde son fáciles los errores por uno
+  ────────────────────────────────────────
+  Prioridad: Alta
+  Funcionalidad: RN-02 (horario por día, domingo cerrado, sábado 09–14)
+  Por qué: Depende de los datos de HorarioApertura y del día de la semana
+  ────────────────────────────────────────
+  Prioridad: Alta
+  Funcionalidad: RN-06 (máximo 3, el admin sin límite, cuentan las reservas en
+    curso) y RN-03, RN-08
+  Por qué: Son reglas sencillas, pero con condiciones de conteo y de rol
+  ────────────────────────────────────────
+  Prioridad: Alta
+  Funcionalidad: crear_reserva: cómo se juntan los errores (decisión 6). Los
+    errores de formato salen solos y los demás, todos a la vez
+  Por qué: Es lógica de orquestación propia del proyecto y la ve el usuario
+  ────────────────────────────────────────
+  Prioridad: Alta
+  Funcionalidad: Autorización: login_required, 403 de admin_requerido, 404 al
+    cancelar una reserva ajena, cuenta desactivada
+  Por qué: Es seguridad (RNF-05): un fallo expone datos o acciones
+  ────────────────────────────────────────
+  Prioridad: Media
+  Funcionalidad: RF-01 login (email sin distinguir mayúsculas, credenciales
+    incorrectas), logout solo por POST, _es_ruta_interna (redirección abierta)
+  Por qué: Es seguridad, pero el código ya está revisado (paso 9)
+  ────────────────────────────────────────
+  Prioridad: Media
+  Funcionalidad: RF-03: rejilla de ocupación y privacidad ("Ocupado" / "Tu
+    reserva" / titular y motivo solo para el admin)
+  Por qué: Fuga de datos personales si falla
+  ────────────────────────────────────────
+  Prioridad: Media
+  Funcionalidad: RF-04 de extremo a extremo (formulario → servicio →
+    redirección), RF-06 (próximas, pasadas y canceladas), RF-10 (listado y
+    cancelación del admin con filtro), RF-08 (nombre repetido sin distinguir
+    mayúsculas, desactivar y reactivar)
+  Por qué: Integración entre capas
+  ────────────────────────────────────────
+  Prioridad: Media
+  Funcionalidad: Formularios: rangos y longitudes de la decisión 17,
+    _opciones_hora (08:00–20:00)
+  Por qué: Validan solo el formato. El servicio vuelve a validar, así que el
+    riesgo es menor
+  ────────────────────────────────────────
+  Prioridad: Baja
+  Funcionalidad: RF-02 (filtro Y de equipamiento, aforo mínimo), parámetro
+    ?dia= no válido (vuelve a hoy con un aviso), páginas que renderizan sin
+    error
+  Por qué: Si fallan, el impacto es solo visual o de usabilidad
+
+  Observación: RF-11 (modificar) no está implementado. _validar_antelacion
+  admite accion="modificar", pero no existe modificar_reserva. Solo se puede
+  probar el mensaje de la validación por separado.
+
+  2) Niveles de prueba y herramientas
+
+  Nivel: Unitarias (la mayoría)
+  Qué cubre: Cada _validar_*, crear_reserva, cancelar_reserva,
+    consultar_ocupacion, ErrorReserva, _es_ruta_interna, _opciones_hora,
+    _a_hora
+  Cómo: ReservaService(ahora=datetime(...)) con un momento fijo, así las
+    pruebas no dependen del reloj. Usan create_app(TestConfig) con un contexto
+    de aplicación y SQLite en memoria (el servicio usa db.session, así que en
+    rigor son unitarias que tocan la BD)
+  ────────────────────────────────────────
+  Nivel: Integración
+  Qué cubre: Rutas con el cliente de pruebas de Flask: login y logout,
+    permisos 302/403/404/405, alta y cancelación de reservas, "Mis reservas",
+    la parte de admin y la privacidad de la rejilla
+  Cómo: app.test_client(). TestConfig ya desactiva CSRF (WTF_CSRF_ENABLED =
+    False), así que los formularios se envían sin token. Añadiría una prueba
+    con CSRF activado para comprobar que un POST sin token se rechaza (RNF-05)
+  ────────────────────────────────────────
+  Nivel: Interfaz (pocas, opcional)
+  Qué cubre: 1 o 2 flujos de punta a punta: login → ocupación → reservar → ver
+    en "Mis reservas" → cancelar
+  Cómo: Playwright, la opción que recoge §8 del diseño. Prioridad baja
+
+  Herramientas:
+  - pytest: fixtures en tests/conftest.py: app, cliente, una BD limpia por test
+    con create_all/drop_all, horario cargado, socio, admin, sala y una fábrica
+    servicio(ahora=...).
+  - pytest-cov: cobertura, sobre todo de reserva_service.py.
+  - pytest-playwright: solo si se hacen pruebas de interfaz.
+  - freezegun: solo si hace falta (ver el punto 3).
+
+  Todas son dependencias nuevas, así que según CLAUDE.md te pediré confirmación
+  antes de añadirlas. Propongo ponerlas en un requirements-dev.txt aparte, pero
+  lo decides tú.
+
+  3) Dependencias externas que pueden volver inestables los tests
+
+  Fuente de inestabilidad: Reloj del sistema
+  Dónde: Las rutas crean ReservaService() sin ahora. mis_reservas,
+    admin.reservas y _leer_dia usan datetime.now() / date.today()
+  Cómo controlarla: En las unitarias, ahora fijo. En integración: (a) fechas
+    relativas a hoy y lejanas (p. ej. dentro de 30 días o más), calculadas con
+    una función auxiliar. Si no basta, (b) freezegun (nueva dependencia) o (c)
+    cambiar las rutas para que el servicio se cree con un ahora configurable.
+    (b) y (c) los consultaría antes. Recomiendo empezar por (a)
+  ────────────────────────────────────────
+  Fuente de inestabilidad: Día de la semana
+  Dónde: Usar "mañana" puede caer en domingo (cerrado) o en sábado (horario
+    corto)
+  Cómo controlarla: Función auxiliar proximo_dia_semana(lunes…) que siempre da
+    un día laborable concreto
+  ────────────────────────────────────────
+  Fuente de inestabilidad: Medianoche o cambio de día durante la ejecución
+  Dónde: date.today() cambia entre la preparación y la comprobación
+  Cómo controlarla: Fechas lejanas y sin depender de "hoy" en las
+    comprobaciones
+  ────────────────────────────────────────
+  Fuente de inestabilidad: Zona horaria del equipo o de la CI (decisión 1:
+    horas naive)
+  Dónde: Una máquina con cambio de hora (p. ej. CI en Europa)
+  Cómo controlarla: Las unitarias con ahora fijo no se ven afectadas. En
+    integración, evitar horas cercanas a un cambio de hora
+  ────────────────────────────────────────
+  Fuente de inestabilidad: BD real instance/reservasalas.db
+  Dónde: Si un test usa Config en lugar de TestConfig
+  Cómo controlarla: Usar siempre create_app(TestConfig) y añadir un test que
+    compruebe que la URI es :memory:
+  ────────────────────────────────────────
+  Fuente de inestabilidad: Estado compartido entre tests
+  Dónde: Sesión de SQLAlchemy, objetos guardados de un test a otro, orden de
+    ejecución
+  Cómo controlarla: BD nueva por test (fixture con drop_all) y sin variables
+    globales. Opcional: pytest -p no:randomly / pytest-randomly para detectar
+    dependencias de orden
+  ────────────────────────────────────────
+  Fuente de inestabilidad: Datos del seed
+  Dónde: Depender de seed.py acopla los tests a sus datos
+  Cómo controlarla: Datos propios en las fixtures. Importante: cargar
+    HorarioApertura; sin él, _validar_horario responde "cerrado" a todo
+  ────────────────────────────────────────
+  Fuente de inestabilidad: Sesión de Flask-Login
+  Dónde: Cookies del cliente entre peticiones
+  Cómo controlarla: Un cliente por test y una función auxiliar login(cliente,
+    email, password)
+  ────────────────────────────────────────
+  Fuente de inestabilidad: Playwright
+  Dónde: Navegador instalado, servidor en otro hilo o puerto, tiempos de
+    espera; si base.html carga Bootstrap desde un CDN, también la red; BD en
+    memoria compartida entre hilos
+  Cómo controlarla: Servidor en vivo con una BD SQLite en fichero temporal
+    (tmp_path), esperas automáticas de Playwright (nunca sleep) y pocos tests.
+    Hay que comprobar que es compatible con Python 3.14
+  ────────────────────────────────────────
+  Fuente de inestabilidad: SECRET_KEY por variable de entorno
+  Dónde: Valores distintos según la máquina
+  Cómo controlarla: No afecta a la lógica. TestConfig puede fijarla si hiciera
+    falta
+
+  4) Casos límite imprescindibles
+
+  RN-01
+  - Existe 10:00–11:00: nueva 11:00–12:00 ✅, 09:00–10:00 ✅, 10:30–11:30 ❌,
+    09:30–10:30 ❌, 09:00–12:00 (la contiene) ❌ y 10:00–11:00 idéntica ❌.
+  - Una reserva cancelada en la misma franja ✅. Otra sala en la misma franja
+    ✅.
+  - Con varios solapes, el mensaje muestra la primera por hora de inicio.
+
+  RN-02
+  - Martes 08:00–10:00 ✅ y 18:00–20:00 ✅.
+  - 07:30–08:30 ❌ y 19:30–20:30 ❌ con el mensaje "(08:00–20:00)".
+  - Sábado 12:00–14:00 ✅ y 13:30–14:30 ❌ con "(09:00–14:00)".
+  - Domingo ❌ "cerrado".
+  - Reserva que cruza la medianoche ❌.
+  - Día sin horario cargado → cerrado.
+
+  RN-03
+  - Aforo 6: 6 asistentes ✅, 7 ❌ "(6)", 0 ❌. Probar también con un valor
+    negativo.
+
+  RN-04
+  - inicio == ahora ❌ (frontera exacta), ahora + 1 min ✅ y ahora − 1 min ❌.
+
+  RN-05
+  - 30 min ✅ y 4 h exactas ✅. 4 h 30 min ❌ "Duración máxima 4 h".
+  - Fin igual al inicio ❌ y fin anterior al inicio ❌, con solo el mensaje de
+    fin.
+  - 09:00–10:15 ❌ solo el mensaje de minutos.
+  - Hora con segundos (p. ej. 09:00:01) ❌.
+
+  Decisión 6
+  - Un error de formato junto con otras reglas incumplidas → solo el error de
+    formato.
+  - Varias reglas incumplidas → todos los mensajes juntos.
+  - Si hay error, la reserva no se guarda.
+
+  RN-06
+  - Socio con 2 reservas → la 3.ª ✅. Con 3 → la 4.ª ❌.
+  - Una reserva en curso cuenta.
+  - No cuentan una reserva con fin == ahora, una cancelada ni una pasada.
+  - El admin con 3 o más ✅.
+
+  RN-07 y cancelación
+  - Exactamente 24 h ✅. 24 h − 1 s ❌ (el ejemplo "domingo 10:01" del diseño).
+    Reserva en curso o pasada ❌ para el socio.
+  - Reserva ajena ❌ (el servicio da un mensaje y la ruta responde 404).
+  - Ya cancelada ❌.
+  - El admin puede cancelar una reserva en curso ✅ y una con menos de 24 h ✅,
+    pero no una con fin == ahora ❌.
+  - Al cancelar se guardan cancelada_en y cancelada_por_id, y la reserva no se
+    borra.
+
+  RN-08
+  - Sala desactivada ❌.
+  - Al desactivarla, sus reservas futuras siguen activas.
+
+  Ocupación (RF-03)
+  - Una reserva 10:00–11:00 ocupa las franjas de 10:00 y 10:30, pero no la de
+    11:00.
+  - La rejilla del sábado tiene 10 franjas y la del domingo sale "Cerrado".
+  - Privacidad según el rol.
+  - Un socio que abre una sala desactivada recibe 404.
+
+  Seguridad
+  - Sin sesión → redirección al login.
+  - Un socio en /admin/* → 403.
+  - GET /logout → 405.
+  - next=//otro.com, next=https://otro.com y next=/\otro.com se rechazan;
+    next=/salas/ se acepta.
+  - Email con mayúsculas o espacios → inicio de sesión correcto.
+  - Cuenta inactiva → "Cuenta desactivada".
+
+  Concurrencia (decisión 7)
+  - Es una limitación documentada. No propongo probarla porque con SQLite en
+    memoria el resultado no sería fiable; como mucho, una nota en el informe.
+
+  ---
+
+  Resumen: no he generado código. He propuesto prioridades, tres niveles de
+  prueba (pytest + cliente de Flask, y Playwright opcional), las fuentes de
+  inestabilidad (sobre todo el reloj: las rutas usan datetime.now()) y los casos
+  límite. Antes del siguiente paso tienes que decidir dos cosas: si apruebas
+  las dependencias (pytest, pytest-cov y, si se usan, freezegun y Playwright), y
+  cómo controlar el reloj en las pruebas de integración. Para el reloj
+  recomiendo empezar por fechas relativas y lejanas, sin tocar las rutas.
+
+> Crea docs/plan_pruebas.md con el plan de pruebas, a partir de tu análisis y
+  de estas decisiones mías: 1) Acepto tus prioridades y añado como prioridad
+  alta una prueba de regresión del XSS corregido en admin/salas.html (paso 9a-1
+  de la Actividad 1): una sala llamada x')||alert(1)||(' debe aparecer
+  escapada en el confirm(). 2) Apruebo las dependencias pytest-cov y
+  pytest-playwright, que irán en requirements.txt (no en requirements-dev.txt,
+  porque el enunciado pide requirements.txt). No usaremos freezegun ni
+  pytest-randomly. 3) Reloj en integración: tu opción (a), fechas relativas y
+  lejanas calculadas con una función auxiliar que devuelva un día laborable
+  concreto; no se modifican las rutas de app/. Las reservas a menos de 24 h se
+  insertan directamente en la BD. 4) Incluye un test que compruebe que
+  TestConfig usa una BD en memoria. 5) Interfaz: 3 flujos con Playwright,
+  prioridad baja: reservar y ver la reserva en Mis reservas, error de aforo en
+  el formulario y desactivar una sala como admin. 6) Fuera de alcance:
+  concurrencia (decisión 7), RF-11 (no implementado; solo se prueba el mensaje
+  de _validar_antelacion con accion="modificar"), rendimiento y RF-09, RF-12 y
+  RF-13. 7) Criterios de aceptación: pasan todos los tests de prioridad alta;
+  cobertura con ramas ≥ 90 % en app/services/reserva_service.py y ≥ 80 % en
+  app/; antes de corregir cualquier fallo se decide si el error es del test o
+  de la aplicación, contrastándolo con docs/diseno.md. El plan debe tener:
+  objetivo y alcance, riesgos y prioridades (tu tabla más el XSS), niveles y
+  herramientas, entorno (TestConfig, BD en memoria por test, ReservaService con
+  ahora fijo, datos propios sin seed.py), los casos límite de tu punto 4,
+  criterios de aceptación y una matriz que relacione cada RF y RN con los
+  archivos de test previstos (tests/unit/test_rn_01_05.py, test_rn_06_08.py,
+  test_servicio.py, test_formularios_auth.py; tests/integration/test_auth.py,
+  test_reservas.py, test_salas.py, test_admin.py; tests/e2e/test_flujos.py).
+  Modifica solo ese archivo. No ejecutes comandos.
+
+  Searched for 3 patterns, read 2 files (ctrl+o to expand)
+
+● Leo la plantilla del XSS y requirements.txt para que el plan sea exacto. Solo
+  leo, no modifico nada.
+
+● Write(docs\plan_pruebas.md)
+  ⎿  Wrote 450 lines to docs\plan_pruebas.md
+      1 # Actividad 2 · Plan de pruebas de ReservaSalas
+      2
+      3 **Fecha:** 7 de diciembre de 2026
+      4 **Base:** `docs/diseno.md` (§5, §5.1 y §11), el código actual de
+        `app/` y las decisiones del alumno sobre el análisis previo del a
+        sistente.
+      5 **Regla general:** si este plan y `docs/diseno.md` no coinciden,
+        manda el diseño. Cualquier cambio del diseño se propone y se conf
+        irma antes de tocar tests o código.
+      6
+     … +444 lines (ctrl+o to expand)
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Destinatarios: tú como autor y el profesor que revisará la entrega, porque el
+  plan queda en docs/ del repositorio.
+
+  He creado docs/plan_pruebas.md con tus 7 decisiones y las secciones que
+  pediste. No he modificado ningún otro archivo ni he ejecutado comandos. Además
+  de lo que pediste, he añadido estas cosas:
+
+  - XSS (SEG-13, prioridad alta): la plantilla usa | tojson, así que el test
+    comprueba dos cosas en /admin/salas. Primero, que el nombre
+    x')||alert(1)||(' no aparece tal cual en el HTML. Segundo, que aparece
+    escapado: como x\u0027)||alert(1)||(\u0027 dentro del confirm() y como
+    x&#39;)||alert(1)||(&#39; en el texto del enlace.
+  - pytest ya está en requirements.txt (pytest==9.0.1). Solo falta añadir
+    pytest-cov y pytest-playwright con la versión fijada.
+  - Momento fijo de las unitarias: el lunes 1 de marzo de 2027 a las 15:00. La
+    tabla de §4.3 muestra el martes (exactamente 24 h después), el sábado y el
+    domingo que se calculan a partir de él.
+  - Pruebas de interfaz (E2E): se ejecutan contra un servidor local en un hilo,
+    con el puerto que asigne el sistema, una BD SQLite en un fichero temporal y
+    CSRF activado. Todo eso se define en tests/e2e/conftest.py, sin tocar app/.
+    base.html (app/templates/base.html) carga Bootstrap desde un CDN, así que
+    propongo bloquear esas peticiones en los tests para que no dependan de
+    Internet.
+  - Marcadores alta, media, baja y e2e: sirven para ejecutar el criterio "pasan
+    todos los tests de prioridad alta" con pytest -m alta. Habrá que
+    registrarlos en un archivo de configuración de pytest en su propio paso.
+
+  Hay dos decisiones mías que conviene que confirmes. La primera: he puesto el
+  test de TestConfig (T-ENT-01) en test_servicio.py, porque no encajaba
+  claramente en ninguno de los archivos que indicaste. La segunda: la cobertura
+  se mide sin los tests E2E.
+
+  Resumen: he creado docs/plan_pruebas.md, con alcance, prioridades, entorno,
+  unos 110 casos con identificador, la matriz de trazabilidad, los criterios de
+  aceptación y el orden de trabajo. Revisa sobre todo los resultados esperados
+  de §5 contra docs/diseno.md, y confirma dónde va T-ENT-01 y el bloqueo del
+  CDN. El siguiente paso que propone el plan es actualizar requirements.txt.
+
+> En docs/plan_pruebas.md, el caso SEG-13 tiene un error: dice que dentro del
+  onsubmit el nombre aparece escapado "como x')||alert(1)||('", que es idéntico
+  al texto literal que el mismo caso dice que no debe aparecer. Corrígelo
+  indicando que tojson convierte cada comilla simple en ' (x')||alert(1)||(') y
+  que en el texto del enlace aparece como x')||alert(1)||('. Comprueba que el
+  texto se guarda con la barra invertida. Además, aplica estas decisiones: 1)
+  el test T-ENT-01 de TestConfig va en un archivo nuevo tests/test_entorno.py
+  (actualiza la estructura de carpetas y la matriz); 2) la cobertura se mide
+  sin E2E; 3) acepto bloquear las peticiones al CDN en las pruebas E2E y los
+  marcadores alta, media, baja y e2e. Modifica solo docs/plan_pruebas.md. No
+  ejecutes comandos.
+
+  Searched for 2 patterns (ctrl+o to expand)
+
+● La escritura anterior guardó \u0027 como comilla simple, así que voy a pasar
+  el detalle de SEG-13 a un bloque de código bajo la tabla y comprobar que la
+  barra invertida se conserva. · summary
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 21 lines, removed 1 line
+      348  | SEG-10 | Usuario con `activo = False` y contraseña correcta
+           | "Cuenta desactivada" y no inicia sesión |
+      349  | SEG-11 | POST sin token con CSRF **activado** (subclase de `
+           TestConfig` con `WTF_CSRF_ENABLED = True`) | Rechazado (400) |
+      350  | SEG-12 | Socio cancela por la ruta una reserva ajena | 404 (
+           no revela que existe) |
+      351 -| **SEG-13** | **Regresión XSS (paso 9a-1):** sala llamada `x'
+          -)||alert(1)||('`; el admin abre `/admin/salas` | El texto lite
+          -ral `x')||alert(1)||('` **no** aparece en el HTML. Dentro del 
+          -`onsubmit`, el nombre aparece escapado por `tojson` como `x')|
+          -|alert(1)||('`, y en el enlace como `x&#39;)||alert(1)||(&#39;
+          -`. **Prioridad alta** |                                       
+      351 +| **SEG-13** | **Regresión XSS (paso 9a-1):** el admin abre `/
+          +admin/salas` con una sala cuyo nombre intenta romper el `confi
+          +rm()` (detalle en §5.11.1) | El nombre sale escapado y no ejec
+          +uta código. **Prioridad alta** |                              
+      352 
+      353 +#### 5.11.1 Detalle de SEG-13                                 
+      354 +                                                              
+      355 +Los valores van en un bloque de código porque las barras verti
+          +cales `|` del nombre romperían una tabla de Markdown.         
+      356 +                                                              
+      357 +```text                                                       
+      358 +Nombre de la sala (insertada directamente en la BD):          
+      359 +    x')||alert(1)||('                                         
+      360 +                                                              
+      361 +NO debe aparecer en ninguna parte del HTML (texto literal, con
+          + comillas simples sin escapar):                               
+      362 +    x')||alert(1)||('                                         
+      363 +                                                              
+      364 +Dentro del atributo onsubmit, tojson convierte cada comilla si
+          +mple en \\u0027:                                              
+      365 +    x\\u0027)||alert(1)||(\\u0027                             
+      366 +                                                              
+      367 +En el texto del enlace, el escape automático de Jinja conviert
+          +e cada comilla simple en &#39;:                               
+      368 +    x&#39;)||alert(1)||(&#39;                                 
+      369 +```                                                           
+      370 +                                                              
+      371 +La comprobación se hace sobre el texto de la respuesta (`respu
+          +esta.get_data(as_text=True)`). En el código del test conviene 
+          +escribir la cadena esperada como cadena *raw* (`r"x\\u0027)||a
+          +lert(1)||(\\u0027"`) para que Python no convierta `\\u0027` en
+          + una comilla.                                                 
+      372 +                                                              
+      373  ### 5.12 Formularios (`tests/unit/test_formularios_auth.py`)
+      374 
+      375  | ID | Caso | Esperado |
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● La barra quedó duplicada (\\u0027). La corrijo para que quede una sola barra.
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 3 lines, removed 3 lines
+      361  NO debe aparecer en ninguna parte del HTML (texto literal, con
+            comillas simples sin escapar):
+      362      x')||alert(1)||('
+      363 
+      364 -Dentro del atributo onsubmit, tojson convierte cada comilla si
+          -mple en \\u0027:                                              
+      365 -    x\\u0027)||alert(1)||(\\u0027                             
+      364 +Dentro del atributo onsubmit, tojson convierte cada comilla si
+          +mple en ':                                                    
+      365 +    x')||alert(1)||('                                         
+      366 
+      367  En el texto del enlace, el escape automático de Jinja conviert
+           e cada comilla simple en &#39;:
+      368      x&#39;)||alert(1)||(&#39;
+      369  ```
+      370 
+      371 -La comprobación se hace sobre el texto de la respuesta (`respu
+          -esta.get_data(as_text=True)`). En el código del test conviene 
+          -escribir la cadena esperada como cadena *raw* (`r"x\\u0027)||a
+          -lert(1)||(\\u0027"`) para que Python no convierta `\\u0027` en
+          - una comilla.                                                 
+      371 +La comprobación se hace sobre el texto de la respuesta (`respu
+          +esta.get_data(as_text=True)`). En el código del test conviene 
+          +escribir la cadena esperada como cadena *raw* (`r"x')||alert(1
+          +)||('"`) para que Python no convierta `'` en una comilla.     
+      372 
+      373  ### 5.12 Formularios (`tests/unit/test_formularios_auth.py`)
+      374 
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Una sola barra seguida de u0027 se decodifica como comilla al guardar. Pruebo
+  a escribir la barra invertida con su código (\u005c) y vuelvo a comprobar el
+  archivo.
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 2 lines, removed 2 lines
+      361  NO debe aparecer en ninguna parte del HTML (texto literal, con
+            comillas simples sin escapar):
+      362      x')||alert(1)||('
+      363 
+      364 -Dentro del atributo onsubmit, tojson convierte cada comilla si
+          -mple en ':                                                    
+      365 -    x')||alert(1)||('                                         
+      364 +Dentro del atributo onsubmit, tojson convierte cada comilla si
+          +mple en \u0027:                                               
+      365 +    x\u0027)||alert(1)||(\u0027                               
+      366 
+      367  En el texto del enlace, el escape automático de Jinja conviert
+           e cada comilla simple en &#39;:
+      368      x&#39;)||alert(1)||(&#39;
+
+  Searched for 2 patterns (ctrl+o to expand)
+
+● La barra invertida queda guardada: la búsqueda con una expresión regular que
+  exige una barra literal la encuentra. Ahora corrijo el párrafo de la cadena
+  raw.
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      368      x&#39;)||alert(1)||(&#39;
+      369  ```
+      370 
+      371 -La comprobación se hace sobre el texto de la respuesta (`respu
+          -esta.get_data(as_text=True)`). En el código del test conviene 
+          -escribir la cadena esperada como cadena *raw* (`r"x')||alert(1
+          -)||('"`) para que Python no convierta `'` en una comilla.     
+      371 +La comprobación se hace sobre el texto de la respuesta (`respu
+          +esta.get_data(as_text=True)`). En el código del test conviene 
+          +escribir la cadena esperada como cadena *raw* (`r"x\u0027)||al
+          +ert(1)||(\u0027"`) para que Python no convierta `\u0027` en un
+          +a comilla.                                                    
+      372 
+      373  ### 5.12 Formularios (`tests/unit/test_formularios_auth.py`)
+      374 
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      63 
+      64  | Nivel | Carpeta | Qué cubre | Cómo |
+      65  |---|---|---|---|
+      66 -| **Unitarias** | `tests/unit/` | Cada `_validar_*`, los método
+         -s públicos de `ReservaService`, `ErrorReserva`, los formularios
+         -, `_es_ruta_interna` y la configuración de pruebas | `ReservaSe
+         -rvice(ahora=...)` con un momento fijo. Un contexto de aplicació
+         -n con SQLite en memoria (el servicio consulta con `db.session`,
+         - así que estas pruebas tocan la BD, aunque sin servidor web) | 
+      66 +| **Unitarias** | `tests/unit/` | Cada `_validar_*`, los método
+         +s públicos de `ReservaService`, `ErrorReserva`, los formularios
+         + y `_es_ruta_interna`. Aparte, en la raíz de `tests/`, `test_en
+         +torno.py` comprueba la configuración de pruebas | `ReservaServi
+         +ce(ahora=...)` con un momento fijo. Un contexto de aplicación c
+         +on SQLite en memoria (el servicio consulta con `db.session`, as
+         +í que estas pruebas tocan la BD, aunque sin servidor web) |    
+      67  | **Integración** | `tests/integration/` | Rutas: login y logou
+          t, permisos (302, 403, 404, 405), alta y cancelación de reserva
+          s, "Mis reservas", ocupación, administración y XSS | Cliente de
+           pruebas de Flask (`app.test_client()`). `TestConfig` desactiva
+           CSRF, así que los formularios se envían sin token. Un test apa
+          rte vuelve a activar CSRF para comprobar la protección |
+      68  | **Interfaz (E2E)** | `tests/e2e/` | Tres flujos en un navegad
+          or real (§4.5) | pytest-playwright con Chromium sin interfaz (*
+          headless*) contra un servidor local |
+      69 
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 2 lines, removed 2 lines
+      83  Cada test llevará un marcador de prioridad, para poder ejecutar
+           solo los de prioridad alta (criterio de §7):
+      84 
+      85  - `@pytest.mark.alta`, `@pytest.mark.media`, `@pytest.mark.baja
+          `
+      86 -- `@pytest.mark.e2e` para los tests de Playwright, que así se p
+         -ueden excluir de la ejecución normal y del cálculo de cobertura
+         -.                                                              
+      86 +- `@pytest.mark.e2e` para los tests de Playwright, que se exclu
+         +yen de la ejecución normal y del cálculo de cobertura.         
+      87 
+      88 -Los marcadores se registrarán en un archivo de configuración de
+         - pytest (`pytest.ini` o la sección equivalente). Ese archivo se
+         - pedirá en su propio paso.                                     
+      88 +**Decisión del alumno:** se aceptan los marcadores `alta`, `med
+         +ia`, `baja` y `e2e`. Se registrarán en un archivo de configurac
+         +ión de pytest (`pytest.ini` o la sección equivalente), que se p
+         +edirá en su propio paso.                                       
+      89 
+      90  ---
+      91 
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+       95 
+       96  - La aplicación se crea siempre con `create_app(TestConfig)`;
+           nunca con `Config`.
+       97  - **BD nueva en cada test:** una fixture abre el contexto de a
+           plicación, ejecuta `db.create_all()`, entrega la aplicación al
+            test y al terminar ejecuta `db.session.remove()` y `db.drop_a
+           ll()`. Ningún test depende de otro ni del orden en que se ejec
+           uten.
+       98 -- **Test del entorno** (`T-ENT-01`, prioridad alta): comprueba
+          - que `TestConfig.SQLALCHEMY_DATABASE_URI == "sqlite:///:memory
+          -:"`, que `TESTING` es `True` y que la URI de la aplicación cre
+          -ada no apunta a `instance/reservasalas.db`.                   
+       98 +- **Test del entorno** (`T-ENT-01`, prioridad alta, en el arch
+          +ivo propio `tests/test_entorno.py`): comprueba que `TestConfig
+          +.SQLALCHEMY_DATABASE_URI == "sqlite:///:memory:"`, que `TESTIN
+          +G` es `True` y que la URI de la aplicación creada no apunta a 
+          +`instance/reservasalas.db`.                                   
+       99 
+      100  ### 4.2 Datos propios (sin `seed.py`)
+      101 
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line
+      139  ```
+      140  tests/
+      141  ├── conftest.py                  (app, cliente, BD por test, d
+           atos, funciones auxiliares)
+      142 +├── test_entorno.py              (T-ENT-01: TestConfig usa una
+          + BD en memoria)                                               
+      143  ├── unit/
+      144  │   ├── test_rn_01_05.py
+      145  │   ├── test_rn_06_08.py
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      160  - **Servidor:** la aplicación se arranca en un hilo con `werkz
+           eug.serving.make_server` en `127.0.0.1`, con el puerto `0` par
+           a que el sistema asigne uno libre. Así no hay conflictos si ot
+           ro programa usa el 5000.
+      161  - **BD:** una subclase de `TestConfig` **definida dentro de `t
+           ests/e2e/conftest.py`** usa un fichero SQLite en la carpeta te
+           mporal de pytest (`tmp_path`), porque el servidor y el test se
+            ejecutan en hilos distintos. Esa subclase **reactiva CSRF**,
+           para probar el flujo real. No se toca `app/config.py`.
+      162  - **Navegador:** Chromium sin interfaz. Se usan las esperas au
+           tomáticas de Playwright (`expect(...)`), nunca `sleep`.
+      163 -- **Red:** `base.html` carga Bootstrap desde `cdn.jsdelivr.net
+          -`. Para que los tests no dependan de Internet, las peticiones 
+          -a ese CDN se bloquean con `page.route(...)`. Los flujos no dep
+          -enden del JavaScript de Bootstrap. El tamaño de la ventana es 
+          -de escritorio, para que el menú no aparezca plegado.          
+      163 +- **Red:** `base.html` carga Bootstrap desde `cdn.jsdelivr.net
+          +`. Para que los tests no dependan de Internet, las peticiones 
+          +a ese CDN se bloquean con `page.route(...)` (decisión del alum
+          +no). Por eso las páginas se ven sin estilos en estas pruebas, 
+          +lo cual es esperado. Los flujos no dependen del JavaScript de 
+          +Bootstrap. El tamaño de la ventana es de escritorio, para que 
+          +el menú no aparezca plegado.                                  
+      164  - **Diálogo `confirm()`:** al desactivar una sala, el test ace
+           pta el diálogo con `page.on("dialog", ...)` y comprueba su tex
+           to.
+      165 
+      166  ### 4.6 Fuentes de inestabilidad y cómo se controlan
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      418  | RN-07 24 h | Alta | `test_rn_06_08.py`, `test_servicio.py` |
+            `test_reservas.py` | — |
+      419  | RN-08 Sala desactivada | Alta | `test_rn_06_08.py` | `test_a
+           dmin.py` | `test_flujos.py` (E2E-03) |
+      420  | RNF-05 Seguridad (roles, CSRF, redirección, XSS) | Alta / me
+           dia | `test_formularios_auth.py` | `test_auth.py`, `test_admin
+           .py`, `test_reservas.py` | — |
+      421 -| Entorno (`TestConfig` en memoria) | Alta | `test_servicio.py
+          -` (T-ENT-01) | — | — |                                        
+      421 +| Entorno (`TestConfig` en memoria) | Alta | `tests/test_entor
+          +no.py` (T-ENT-01) | — | — |                                   
+      422 
+      423  ### 6.2 Archivos de test → contenido
+      424 
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 2 lines, removed 1 line
+      426  |---|---|---|
+      427  | `tests/unit/test_rn_01_05.py` | `_validar_solape`, `_validar
+           _horario`, `_validar_aforo`, `_validar_no_pasado`, `_validar_d
+           uracion` | RN01-*, RN02-*, RN03-*, RN04-*, RN05-* |
+      428  | `tests/unit/test_rn_06_08.py` | `_validar_limite_reservas`,
+           `_validar_antelacion`, `_validar_sala_activa` | RN06-*, RN07-0
+           1 a 05, RN08-01 |
+      429 -| `tests/unit/test_servicio.py` | `crear_reserva`, `cancelar_r
+          -eserva`, `consultar_ocupacion`, `ErrorReserva` y el test del e
+          -ntorno | SRV-*, RN07-06 a 11, T-ENT-01 |                      
+      429 +| `tests/test_entorno.py` | Configuración de pruebas (`TestCon
+          +fig`) | T-ENT-01 |                                            
+      430 +| `tests/unit/test_servicio.py` | `crear_reserva`, `cancelar_r
+          +eserva`, `consultar_ocupacion` y `ErrorReserva` | SRV-*, RN07-
+          +06 a 11 |                                                     
+      431  | `tests/unit/test_formularios_auth.py` | Formularios y `_es_r
+           uta_interna` | FRM-01 a 06, SEG-05, SEG-06 |
+      432  | `tests/integration/test_auth.py` | Login, logout, `next`, cu
+           enta desactivada, CSRF activado | SEG-01, 03, 04, 07 a 11 |
+      433  | `tests/integration/test_reservas.py` | Alta por la ruta (con
+            un caso de RN-01 y otro de RN-06), "Mis reservas", cancelació
+           n del socio (a menos de 24 h, insertada en la BD), reserva aje
+           na | SEG-12 y los flujos de RF-04, RF-06 y RF-07 |
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Removed 2 lines
+      435  | `tests/integration/test_admin.py` | 403 al socio, salas (alt
+           a, edición, nombre repetido, desactivar, reactivar), listado d
+           e reservas con filtro, cancelación por el admin, regresión XSS
+            | SEG-02, **SEG-13**, RN08-02, RN08-03, FRM-07 |
+      436  | `tests/e2e/test_flujos.py` | Tres flujos en el navegador | E
+           2E-01 a 03 |
+      437 
+      438 -T-ENT-01 se coloca en `test_servicio.py` porque el servicio es
+          - la parte que más depende de la BD de pruebas. Si se prefiere,
+          - se puede mover a un archivo propio en un paso posterior.     
+      439 -                                                              
+      438  ---
+      439 
+      440  ## 7. Criterios de aceptación
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      440  ## 7. Criterios de aceptación
+      441 
+      442  1. **Pasan todos los tests de prioridad alta** (`pytest -m alt
+           a`).
+      443 -2. **Cobertura con ramas** (`--cov-branch`, medida con las uni
+          -tarias y las de integración, sin E2E):                        
+      443 +2. **Cobertura con ramas** (`--cov-branch`). Por decisión del 
+          +alumno se mide **sin E2E**, solo con `tests/test_entorno.py`, 
+          +las unitarias y las de integración (`pytest -m "not e2e"`):   
+      444     - **≥ 90 %** en `app/services/reserva_service.py`;
+      445     - **≥ 80 %** en el conjunto de `app/`.
+      446  3. Los tests de prioridad media y baja, y los E2E, se ejecutan
+            y sus fallos se documentan. Si alguno falla, no bloquea la ac
+           eptación, pero se analiza con el procedimiento de §7.1.
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      463  Cada punto es una petición independiente, que el alumno revisa
+            y aprueba antes de pasar al siguiente:
+      464 
+      465  1. Añadir `pytest-cov` y `pytest-playwright` con versión fijad
+           a a `requirements.txt` y registrar los marcadores de pytest.
+      466 -2. `tests/conftest.py` (fixtures y funciones auxiliares de §4)
+          -.                                                             
+      466 +2. `tests/conftest.py` (fixtures y funciones auxiliares de §4)
+          + y, en otra petición, `tests/test_entorno.py` (T-ENT-01).     
+      467  3. Pruebas unitarias, un archivo por petición, empezando por `
+           test_rn_01_05.py`.
+      468  4. Pruebas de integración, un archivo por petición.
+      469  5. Medir la cobertura y completar los huecos que falten para l
+           legar a los umbrales de §7.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● He corregido SEG-13 y aplicado tus tres decisiones en docs/plan_pruebas.md. No
+  he modificado ningún otro archivo ni he ejecutado comandos.
+
+  El error de SEG-13 venía de la herramienta de escritura. Al guardar, convertía
+  la secuencia barra invertida + u0027 en una comilla simple. Por eso el texto
+  "escapado" quedó idéntico al literal. Lo he resuelto así:
+
+  - La barra invertida ya está guardada. Lo he comprobado con una búsqueda que
+    solo encuentra el texto si hay una barra literal antes de u0027. Ahora
+    aparece en las líneas 365, 366 y 372, en las tres formas:
+    - texto que no debe aparecer: x')||alert(1)||('
+    - en el onsubmit: x\u0027)||alert(1)||(\u0027
+    - en el enlace: x&#39;)||alert(1)||(&#39;
+  - He movido el detalle de SEG-13 a un bloque de código, en el nuevo apartado
+    §5.11.1. Había otro problema: las || del nombre dentro de una celda rompían
+    la tabla de Markdown, porque la | separa columnas incluso dentro de código.
+    En la tabla queda solo un resumen que remite a §5.11.1.
+  - Aviso para el test: he añadido que la cadena esperada se escriba como cadena
+    raw (r"..."). Si no, Python convierte \u0027 en una comilla y el test
+    comprobaría lo contrario de lo que debe.
+
+  Tus decisiones:
+  1. T-ENT-01: ahora va en tests/test_entorno.py. Lo he cambiado en §3.1, §4.1,
+     la estructura de carpetas, las dos tablas de la matriz y el orden de
+     trabajo de §8, y he quitado la nota que lo situaba en test_servicio.py.
+  2. Cobertura sin E2E: queda en §7 como decisión tuya, con el comando pytest -m
+     "not e2e".
+  3. CDN y marcadores: el bloqueo del CDN queda como decisión aceptada en §4.5,
+     con la aclaración de que en esas pruebas las páginas se verán sin estilos.
+     Los marcadores quedan aceptados en §3.3.
+
+  Resumen: he corregido SEG-13 con la barra invertida comprobada y he aplicado
+  las tres decisiones. Revisa en la vista previa de Markdown que §5.11.1 y la
+  tabla de §5.11 se ven bien. El siguiente paso del plan es añadir pytest-cov y
+  pytest-playwright a requirements.txt.
+
+> Añade a requirements.txt las dependencias de pruebas pytest-cov y
+  pytest-playwright, aprobadas en docs/plan_pruebas.md, con versiones exactas
+  compatibles con Python 3.14 y pytest 9.0.1. No cambies las versiones que ya
+  hay. Modifica solo requirements.txt. No ejecutes comandos.
+
+● Para fijar versiones exactas tengo que comprobar en PyPI qué versiones existen
+  y qué versión de pytest y de Python admite cada una. No ejecuto comandos:
+  solo consulto las páginas de PyPI.
+
+● web-fetch(Check PyPI versions)
+  ⎿  Received 3.7KB
+
+● Update(requirements.txt)
+  ⎿  Added 2 lines
+      3  Flask-Login==0.6.3
+      4  Flask-WTF==1.2.2
+      5  pytest==9.0.1
+      6 +pytest-cov==7.1.0                                               
+      7 +pytest-playwright==0.10.0                                       
+
+● He añadido dos líneas a requirements.txt, después de pytest==9.0.1. Las
+  versiones que ya estaban no han cambiado.
+
+  pytest-cov==7.1.0
+  pytest-playwright==0.10.0
+
+  Las elegí consultando los datos de PyPI:
+
+  ┌─────────────────────────────┬───────────────────────────┬───────────────┐
+  │           Paquete           │  Requisitos que declara   │  Python 3.14  │
+  ├─────────────────────────────┼───────────────────────────┼───────────────┤
+  │ pytest-cov==7.1.0 (marzo de │ pytest>=7,                │ Sí, lo        │
+  │  2026, la última)           │ coverage[toml]>=7.10.6,   │ declara en su │
+  │                             │ Python ≥ 3.9              │  clasificador │
+  ├─────────────────────────────┼───────────────────────────┼───────────────┤
+  │ pytest-playwright==0.10.0   │ pytest<10.0.0,>=7.0.0,    │ Solo declara  │
+  │ (octubre de 2026, la        │ playwright>=1.18, Python  │ de 3.10 a     │
+  │ última)                     │ ≥ 3.10                    │ 3.13          │
+  └─────────────────────────────┴───────────────────────────┴───────────────┘
+
+  Ambas admiten pytest 9.0.1. Las versiones antiguas de pytest-playwright, como
+  la 0.7.1, exigían pytest < 9, por eso elegí la última.
+
+  Hay tres cosas que conviene que revises:
+
+  - pytest-playwright no declara Python 3.14. Es un plugin escrito solo en
+    Python, sin partes compiladas. La parte que depende de la versión de Python
+    es playwright, y la última versión (1.65.3) sí declara 3.14. Que se instale
+    bien en tu equipo lo comprobarás al ejecutar el pip install.
+  - Dependencias indirectas sin fijar. playwright, greenlet y coverage no tienen
+    versión fijada; pip instalará las que encuentre. Si quieres
+    reproducibilidad completa (RNF-04), puedo añadir playwright==1.65.3 en otra
+    petición. No lo he hecho porque no lo pediste.
+  - pytest 9.0.1 tiene un aviso de seguridad. PyPI le asocia la vulnerabilidad
+    GHSA-6w46-j5rx-g56g (CVE-2025-71176), corregida en 9.0.3. No he cambiado la
+    versión porque lo indicaste, pero conviene valorarlo.
+
+  Resumen: he añadido pytest-cov==7.1.0 y pytest-playwright==0.10.0 a
+  requirements.txt. Para probarlo, ejecuta pip install -r requirements.txt y
+  después playwright install chromium, y comprueba que no hay conflictos con
+  Python 3.14. Decide también si fijamos playwright y si subimos pytest a 9.0.3.
+
+> Aplica tus dos propuestas en requirements.txt: sube pytest a 9.0.3 para
+  corregir la vulnerabilidad GHSA-6w46-j5rx-g56g (CVE-2025-71176) y fija
+  playwright==1.65.3 para que la instalación sea reproducible (RNF-04). No
+  cambies nada más. Modifica solo requirements.txt. No ejecutes comandos.
+
+● Update(requirements.txt)
+  ⎿  Added 2 lines, removed 1 line
+      2  Flask-SQLAlchemy==3.1.1
+      3  Flask-Login==0.6.3
+      4  Flask-WTF==1.2.2
+      5 -pytest==9.0.1                                                   
+      5 +pytest==9.0.3                                                   
+      6  pytest-cov==7.1.0
+      7  pytest-playwright==0.10.0
+      8 +playwright==1.65.3                                              
+
+● He aplicado los dos cambios en requirements.txt y no he tocado nada más:
+
+  Flask==3.1.2
+  Flask-SQLAlchemy==3.1.1
+  Flask-Login==0.6.3
+  Flask-WTF==1.2.2
+  pytest==9.0.3
+  pytest-cov==7.1.0
+  pytest-playwright==0.10.0
+  playwright==1.65.3
+
+  - pytest 9.0.3: es la versión donde PyPI indica que está corregida la
+    vulnerabilidad GHSA-6w46-j5rx-g56g. Encaja con lo que piden los plugins:
+    pytest-cov exige pytest>=7 y pytest-playwright exige pytest<10.0.0,>=7.0.0.
+  - playwright 1.65.3: es la última versión publicada, declara compatibilidad
+    con Python 3.14 y cumple lo que pide pytest-playwright (playwright>=1.18).
+
+  VS Code avisa de que pytest-cov y pytest-playwright no están instalados en tu
+  entorno. Es lo esperado hasta que ejecutes la instalación.
+
+  Resumen: he subido pytest a 9.0.3 y he fijado playwright==1.65.3. Ejecuta pip
+  install -r requirements.txt y después playwright install chromium, y comprueba
+  con pip show pytest playwright que se han instalado esas versiones y que no
+  hay conflictos con Python 3.14. Su dependencia greenlet sigue sin versión
+  fijada; si quieres fijarla también, tendría que ser en otra petición.
+
+> Crea pytest.ini en la raíz según docs/plan_pruebas.md: testpaths = tests;
+  registra los marcadores alta, media, baja (prioridad del caso) y e2e (pruebas
+  de interfaz con Playwright); en addopts, excluye por defecto las e2e (-m
+  "not e2e") y muestra un resumen de fallos y omitidos (-ra); y filtra los
+  avisos de deprecación de librerías de terceros sin ocultar los del código de
+  app/. Modifica solo pytest.ini. No ejecutes comandos.
+
+● Write(pytest.ini)
+  ⎿  Wrote 32 lines to pytest.ini
+       1 # Configuración de pytest para ReservaSalas (Actividad 2).
+       2 # Ver docs/plan_pruebas.md, §3.3 (marcadores) y §4.7 (comandos).
+       3
+       4 [pytest]
+       5 # Carpeta donde pytest busca los tests.
+       6 testpaths = tests
+       7
+       8 # Marcadores registrados: prioridad del caso según el riesgo (§2
+          del plan)
+       9 # y pruebas de interfaz.
+     … +23 lines (ctrl+o to expand)
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● He creado pytest.ini en la raíz con lo que pediste. Las dos expresiones
+  regulares (app(\..*)?$) se han guardado con la barra invertida; lo he
+  comprobado.
+
+  Cómo funciona:
+  - addopts = -m "not e2e" -ra: pytest lee primero el -m de addopts y después el
+    de la línea de comandos, y se queda con el último. Por eso pytest -m e2e
+    ejecuta solo las e2e y pytest -m alta ejecuta solo las de prioridad alta.
+    Consecuencia: pytest tests/e2e/test_flujos.py sin -m e2e no ejecuta ningún
+    test, porque el filtro por defecto los deja fuera todos.
+  - Avisos de deprecación: pytest aplica los filtros en orden y, si varios
+    coinciden, gana el último. Primero se ocultan todos los DeprecationWarning y
+    PendingDeprecationWarning, y después se vuelven a mostrar (default) los
+    atribuidos al módulo app o a sus submódulos (app.services.…). La expresión
+    app(\..*)?$ evita que el filtro de app alcance también a módulos de otras
+    librerías cuyo nombre empiece por "app".
+    - Un aviso se atribuye a app cuando nuestro código llama a una función
+      obsoleta de una librería y la librería emite el aviso apuntando al código
+      que la llama, que es lo habitual. Así se ven los usos obsoletos que están
+      en app/. Si una librería usa algo obsoleto internamente, el aviso queda
+      oculto.
+    - Los avisos originados en tests/ también quedan ocultos, porque no lo
+      pediste. Si quieres verlos, basta añadir dos líneas
+      default::...:tests(\..*)?$.
+
+  Una propuesta, sin aplicar: añadir --strict-markers a addopts. Con esa opción,
+  un marcador mal escrito (p. ej. @pytest.mark.atla) daría error en lugar de un
+  simple aviso, y ese test no quedaría fuera de pytest -m alta sin que nadie se
+  diera cuenta.
+
+  Resumen: he creado pytest.ini con testpaths, los cuatro marcadores, addopts y
+  los filtros de avisos. Comprueba que pytest --markers muestra alta, media,
+  baja y e2e, y que pytest sin argumentos arranca sin errores de configuración.
+  Ahora mismo no encontrará tests, porque aún no existen. Dime también si
+  añadimos --strict-markers.
+
+> Acepto tus dos propuestas: añade --strict-markers a addopts y añade los
+  filtros default::DeprecationWarning:tests(..)?$ y
+  default::PendingDeprecationWarning:tests(..)?$ para que se vean también los
+  avisos originados en tests/. Actualiza los comentarios. Modifica solo
+  pytest.ini. No ejecutes comandos.
+
+● Update(pytest.ini)
+  ⎿  Added 11 lines, removed 3 lines
+      19  #                 que sustituye a este.
+      20  #   -ra           muestra al final un resumen de los fallos, er
+          rores,
+      21  #                 omitidos y xfail.
+      22 -addopts = -m "not e2e" -ra                                     
+      22 +#   --strict-markers  da error si un test usa un marcador no re
+         +gistrado                                                       
+      23 +#                 arriba (p. ej. una errata como "atla"), para 
+         +que ningún                                                     
+      24 +#                 caso quede fuera de "pytest -m alta" sin que 
+         +se note.                                                       
+      25 +addopts = -m "not e2e" -ra --strict-markers                    
+      26 
+      27  # Avisos de deprecación: se ocultan los que vienen de librerías
+           de
+      28  # terceros, pero se siguen mostrando los que se originan en el 
+          código de
+      26 -# app/. pytest aplica los filtros en orden y, si varios coincid
+         -en, gana el                                                    
+      27 -# último, por eso las líneas de app van al final.              
+      29 +# app/ y en el de los propios tests (tests/). pytest aplica los
+         + filtros en                                                    
+      30 +# orden y, si varios coinciden, gana el último, por eso las lín
+         +eas de app y                                                   
+      31 +# tests van al final. La expresión "nombre(\..*)?$" coincide co
+         +n el módulo                                                    
+      32 +# y con sus submódulos (p. ej. app.services.reserva_service), p
+         +ero no con                                                     
+      33 +# otros módulos cuyo nombre solo empiece igual.                
+      34  filterwarnings =
+      35      ignore::DeprecationWarning
+      36      ignore::PendingDeprecationWarning
+      37      default::DeprecationWarning:app(\..*)?$
+      38      default::PendingDeprecationWarning:app(\..*)?$
+      39 +    default::DeprecationWarning:tests(\..*)?$                  
+      40 +    default::PendingDeprecationWarning:tests(\..*)?$           
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● He actualizado pytest.ini:
+
+  - He añadido --strict-markers a addopts y un comentario que explica para qué
+    sirve.
+  - He añadido los dos filtros de tests y he actualizado el comentario de los
+    avisos. Ahora menciona tests/ y explica qué significa la expresión regular.
+
+  He escrito los filtros de tests de forma distinta a como aparecen en tu
+  mensaje. En tu mensaje la expresión es tests(..)?$; he escrito tests(\..*)?$,
+  igual que las de app. Creo que la barra invertida y el asterisco se perdieron
+  al escribir el mensaje, porque tests(..)?$ significa "tests seguido
+  opcionalmente de dos caracteres cualesquiera": no coincidiría con un submódulo
+  como tests.unit.test_rn_01_05 y en cambio sí con un módulo llamado testsXY.
+  He comprobado que las cuatro líneas se han guardado con la barra invertida. Si
+  de verdad querías la forma literal, dímelo y la cambio.
+
+  Resumen: he añadido --strict-markers y los filtros para tests/, y he
+  actualizado los comentarios. Comprueba que pytest --markers sigue mostrando
+  los cuatro marcadores y que pytest arranca sin errores de configuración. El
+  siguiente paso del plan es tests/conftest.py.
+
+> Crea tests/conftest.py con las fixtures descritas en docs/plan_pruebas.md
+  (§4.1 a §4.3). Requisitos: 1) fixture app que use create_app(TestConfig),
+  cree las tablas con db.create_all() dentro de un contexto de aplicación y las
+  borre al terminar cada test, para que cada test tenga una BD en memoria
+  limpia; 2) fixture client con app.test_client(); 3) fixtures horario (las 7
+  filas de RN-02), socio, otro_socio, admin, inactivo (contraseñas conocidas,
+  en constantes), sala (aforo 6), sala_pequena (aforo 2), sala_inactiva y
+  equipamientos (Proyector y Pizarra repartidos para distinguir el filtro Y del
+  O); 4) función auxiliar crear_reserva_bd(...) que inserte una reserva
+  directamente en la BD sin pasar por el servicio; 5) constante AHORA = lunes 1
+  de marzo de 2027 a las 15:00 y fixture servicio que devuelva
+  ReservaService(ahora=AHORA); 6) función proximo_dia_semana(dia_semana,
+  dias_minimos=30) para las pruebas de integración; 7) funciones login(client,
+  email, password) y logout(client), que hagan POST a /login y /logout. No
+  importes seed.py (borra la BD real). No crees archivos de test. Los datos
+  deben salir de docs/diseno.md. No modifiques nada de app/. Modifica solo
+  tests/conftest.py. No ejecutes comandos.
+
+● Antes de escribir el archivo leo los modelos, la application factory y las
+  extensiones.
+
+  Read 3 files (ctrl+o to expand)
+
+● Encontré que create_app acepta config_class y los usuarios se crean con
+  establecer_password. Flask 3.1 reutiliza el contexto de aplicación abierto en
+  todas las peticiones del cliente de pruebas, así que lo resuelvo dentro de la
+  fixture sin tocar app/. · summary
+
+● Write(tests\conftest.py)
+  ⎿  Wrote 316 lines to tests\conftest.py
+       1 """Fixtures y funciones auxiliares comunes de los tests (Activid
+         ad 2).
+       2
+       3 Siguen docs/plan_pruebas.md, §4.1 a §4.3:
+       4
+       5 - Cada test usa una aplicación creada con create_app(TestConfig)
+          y una BD
+       6   SQLite en memoria vacía, que se crea al empezar el test y se b
+         orra al
+       7   terminar.
+     … +309 lines (ctrl+o to expand)
+
+● He creado tests/conftest.py con las 7 piezas que pediste, sin importar
+  seed.py, sin crear tests y sin tocar app/.
+
+  Hay un problema que impedirá ejecutarlo tal como está ahora. Al lanzar pytest,
+  la raíz del proyecto no está en la ruta de búsqueda de módulos de Python, así
+  que from app import create_app puede fallar con ModuleNotFoundError: No
+  module named 'app'. El motivo: tests/ no tiene __init__.py, y en ese caso
+  pytest añade a esa ruta la carpeta tests/, no la raíz. Lo más sencillo es
+  añadir pythonpath = . a pytest.ini. No lo he hecho porque pediste modificar
+  solo conftest.py.
+
+  Decisiones que conviene que revises:
+  - Limpieza de g: la fixture app registra en la instancia de pruebas una
+    función que borra el usuario que Flask-Login guarda en g al terminar cada
+    petición. Hace falta porque en Flask 3.1, con el contexto de aplicación
+    abierto durante todo el test, las peticiones comparten g. Sin la limpieza,
+    una petición podría ver el usuario de la anterior y los tests de logout o de
+    cuenta desactivada no serían fiables. Con ella, cada petición carga el
+    usuario desde la cookie, como en la aplicación real. No modifica app/.
+  - Datos que no salen del diseño:
+    - El usuario inactivo (inactivo@coworking.test, con la contraseña de los
+      socios), necesario para la decisión 15.
+    - Los nombres de las salas, porque el diseño no los fija: "Sala Mediana" de
+      aforo 6, "Sala Pequeña" de aforo 2 y "Sala Cerrada" de aforo 4.
+  - Equipamiento: la sala de aforo 6 tiene Proyector y Pizarra, y la de aforo 2
+    solo Proyector. Al filtrar por ambos, la lógica Y devuelve una sala y la
+    lógica O devolvería dos. Por eso equipamientos depende de sala y de
+    sala_pequena.
+  - Nombres distintos al plan: login y logout admiten un parámetro opcional
+    seguir_redirecciones, que por defecto no sigue la redirección para poder
+    comprobar a dónde lleva. Además, el plan (§4.2 y §4.6) habla de
+    iniciar_sesion y de cliente, pero aquí se llaman login y client, como
+    pediste. Habría que actualizar el plan en otra petición.
+
+  Resumen: he creado tests/conftest.py con las fixtures app, client, servicio y
+  de datos, las constantes y las funciones auxiliares. Antes de probarlo, decide
+  si añadimos pythonpath = . a pytest.ini. Después, pytest --fixtures debería
+  listar las fixtures sin errores de importación.
+> Ejecuté pytest y da el error que anunciaste: ModuleNotFoundError: No module
+  named 'app' al cargar tests/conftest.py. Aplica tu propuesta: añade
+  pythonpath = . a pytest.ini con un comentario que explique por qué. Modifica
+  solo pytest.ini. No ejecutes comandos.
+
+● Update(pytest.ini)
+  ⎿  Added 7 lines
+       5  # Carpeta donde pytest busca los tests.
+       6  testpaths = tests
+       7 
+       8 +# Añade la raíz del proyecto (la carpeta de este archivo) a sys
+         +.path para                                                     
+       9 +# que tests/conftest.py y los tests puedan importar el paquete 
+         +app. Sin                                                       
+      10 +# esto, como tests/ no tiene __init__.py, pytest solo añade tes
+         +ts/ a                                                          
+      11 +# sys.path y "from app import create_app" falla con            
+      12 +# ModuleNotFoundError: No module named 'app'.                  
+      13 +pythonpath = .                                                 
+      14 +                                                               
+      15  # Marcadores registrados: prioridad del caso según el riesgo (§
+          2 del plan)
+      16  # y pruebas de interfaz.
+      17  markers =
+
+● He añadido pythonpath = . a pytest.ini, justo después de testpaths, con un
+  comentario que explica el motivo.
+
+  El . se interpreta respecto a la carpeta donde está pytest.ini, que es la raíz
+  del proyecto, y no respecto a la carpeta desde la que lanzas pytest. Así
+  import app funciona aunque ejecutes pytest desde otra carpeta.
+
+  Resumen: he añadido pythonpath = . con su comentario. Vuelve a ejecutar
+  pytest: no debería aparecer el ModuleNotFoundError. Como aún no hay tests,
+  terminará con "no tests ran". Con pytest --fixtures puedes comprobar que
+  aparecen app, client, servicio, horario, socio, sala, etc.
