@@ -136,12 +136,14 @@ despliegue en la nube ni multilenguaje.
   sin estilos.
 - **Festivos:** no se contemplan.
 
-**Pendientes de la revisión de seguridad y calidad (no corregidos)**
+**Pendientes de la revisión de seguridad y calidad (salvo los marcados como corregidos)**
 
 1. Las páginas de error (token CSRF caducado, 403 y 404) son las de Werkzeug,
    en inglés.
-2. `app/blueprints/admin.py` conserva código sin uso (`render_template_string`
-   y `PLANTILLA_EN_CONSTRUCCION`). El texto es fijo, así que no es explotable.
+2. ~~`app/blueprints/admin.py` conserva código sin uso (`render_template_string`
+   y `PLANTILLA_EN_CONSTRUCCION`). El texto es fijo, así que no es explotable.~~
+   **Corregido en la Actividad 2** (paso 5, prompt T5-5): se eliminó ese
+   código sin uso.
 3. El login responde más rápido cuando el email no existe, lo que permite
    deducir qué emails están registrados midiendo el tiempo.
 4. Un socio que conoce la URL ve el formulario de reserva de una sala
@@ -156,10 +158,88 @@ despliegue en la nube ni multilenguaje.
 9. Si se baja el aforo de una sala por debajo de los asistentes de una
    reserva futura, esa reserva deja de cumplir RN-03 y no se avisa.
 
+## Pruebas
+
+Suite automática con pytest (Actividad 2). El plan completo está en
+[docs/plan_pruebas.md](docs/plan_pruebas.md), los prompts usados para
+generarla en [docs/registro_prompts_act2.md](docs/registro_prompts_act2.md) y
+las salidas de cada ejecución en [docs/evidencias_act2/](docs/evidencias_act2/).
+
+### Qué se prueba y cómo está organizado
+
+| Ubicación | Nivel | Qué cubre |
+|---|---|---|
+| `tests/test_entorno.py` | Entorno | Que `TestConfig` usa una BD SQLite en memoria y nunca `instance/reservasalas.db` |
+| `tests/unit/` | Unitarias | Reglas RN-01 a RN-08 y métodos públicos de `ReservaService` con un reloj fijo (`ReservaService(ahora=...)`), formularios y `_es_ruta_interna` |
+| `tests/integration/` | Integración | Rutas con el cliente de pruebas de Flask: login y logout, permisos (302, 403, 404, 405), CSRF, reservas, "Mis reservas", ocupación y privacidad, administración y regresión del XSS |
+| `tests/e2e/` | Interfaz (E2E) | Tres flujos con Playwright en Chromium sin interfaz contra un servidor local: crear una reserva, rechazo por aforo y desactivar una sala |
+
+Cada test usa una BD nueva y sus propios datos (fixtures de
+`tests/conftest.py`); no se usa `seed.py`. Las pruebas E2E bloquean el CDN de
+Bootstrap, así que no necesitan Internet.
+
+Marcadores (registrados en [pytest.ini](pytest.ini)):
+
+- `alta`, `media`, `baja`: prioridad del caso según el riesgo. El criterio de
+  aceptación es que pasen todos los de prioridad alta.
+- `e2e`: pruebas de interfaz. Se añade automáticamente a los tests de
+  `tests/e2e/` y `pytest.ini` las excluye de la ejecución normal.
+
+### Cómo ejecutarlas
+
+Con el entorno virtual activado y las dependencias instaladas:
+
+```bash
+# Suite normal: unitarias e integración (sin E2E)
+pytest
+
+# Solo los casos de prioridad alta
+pytest -m alta
+
+# Cobertura de líneas y ramas, en consola y en HTML
+pytest --cov=app --cov-branch --cov-report=term-missing --cov-report=html
+```
+
+El informe HTML se genera en `htmlcov/`; ábrelo con `htmlcov/index.html` en el
+navegador.
+
+Para las pruebas de interfaz hay que instalar antes el navegador (una sola
+vez):
+
+```bash
+playwright install chromium
+pytest -m e2e
+```
+
+### Resultados actuales
+
+- **172 tests** de unitarias, integración y entorno, más **3 E2E**: todos
+  pasan.
+- **Cobertura con ramas:** 97 % en `app/` y 100 % en
+  `app/services/reserva_service.py`.
+
+Las salidas completas están en
+[docs/evidencias_act2/cobertura_final.txt](docs/evidencias_act2/cobertura_final.txt)
+y [docs/evidencias_act2/pytest_e2e.txt](docs/evidencias_act2/pytest_e2e.txt).
+
+### Integración continua
+
+El workflow [.github/workflows/pruebas.yml](.github/workflows/pruebas.yml) se
+ejecuta en GitHub Actions en cada push y pull request a `main`, en
+`ubuntu-latest` con Python 3.14, con dos jobs:
+
+1. **Unitarias e integración:** instala `requirements.txt` y ejecuta
+   `pytest --cov=app --cov-branch --cov-report=term-missing`.
+2. **Pruebas de interfaz:** instala además Chromium con
+   `playwright install --with-deps chromium` y ejecuta `pytest -m e2e`.
+
 ## Estructura de carpetas
 
 ```
 reservasalas/
+├── .github/
+│   └── workflows/
+│       └── pruebas.yml          integración continua (GitHub Actions)
 ├── app/
 │   ├── __init__.py              application factory
 │   ├── config.py                configuración (Config y TestConfig)
@@ -170,12 +250,20 @@ reservasalas/
 │   │   └── reserva_service.py   reglas de negocio RN-01..RN-08
 │   ├── blueprints/              auth, salas, reservas y admin
 │   └── templates/               base.html y una carpeta por blueprint
-├── docs/                        diseño, diagramas y registro de prompts
+├── tests/
+│   ├── conftest.py              fixtures: app, cliente, BD por test y datos
+│   ├── test_entorno.py          la configuración de pruebas usa BD en memoria
+│   ├── unit/                    reglas de negocio, servicio y formularios
+│   ├── integration/             rutas con el cliente de pruebas de Flask
+│   └── e2e/                     flujos de interfaz con Playwright
+├── docs/                        diseño, diagramas, plan de pruebas, registros
+│                                de prompts y evidencias (evidencias_act2/)
 ├── conversaciones/              exportaciones del chat con la IA
 ├── capturas/                    capturas de diffs, pruebas y app
 ├── instance/                    base de datos SQLite (se crea al ejecutar)
 ├── seed.py                      datos de ejemplo
 ├── run.py                       arranque en desarrollo
 ├── requirements.txt
+├── pytest.ini                   configuración de pytest y marcadores
 └── README.md
 ```
