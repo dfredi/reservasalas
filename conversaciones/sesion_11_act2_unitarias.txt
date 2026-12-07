@@ -1,0 +1,276 @@
+
+> Crea tests/unit/test_rn_01_05.py con pruebas unitarias de las validaciones
+  RN-01 a RN-05 de ReservaService, siguiendo los casos de docs/plan_pruebas.md
+  §5.1 a §5.5 (RN01-01 a RN05-09), con las fixtures de tests/conftest.py
+  (servicio con AHORA fijo, horario, sala, crear_reserva_bd). Usa
+  @pytest.mark.parametrize con ids legibles que incluyan el identificador del
+  plan, marca cada test con su prioridad (@pytest.mark.alta) y comprueba el
+  mensaje exacto de docs/diseno.md (o None si la regla se cumple). Los
+  resultados esperados deben salir de docs/diseno.md, no del código. No
+  modifiques nada de app/; si crees que un test falla por un error de la app,
+  avísame y no lo corrijas. Modifica solo ese archivo. No ejecutes comandos
+
+  Searched for 1 pattern, read 5 files (ctrl+o to expand)
+
+● Write(tests\unit\test_rn_01_05.py)
+  ⎿  Wrote 365 lines to tests\unit\test_rn_01_05.py
+       1 """Pruebas unitarias de las reglas RN-01 a RN-05 de ReservaServi
+         ce.
+       2
+       3 Siguen los casos de docs/plan_pruebas.md, §5.1 a §5.5 (RN01-01 a
+       4 RN05-09). Cada test llama directamente a la validación de la reg
+         la
+       5 (_validar_solape, _validar_horario, _validar_aforo, _validar_no_
+         pasado y
+       6 _validar_duracion) y comprueba el mensaje exacto de docs/diseno.
+         md (§5.1 y
+     … +359 lines (ctrl+o to expand)
+
+● He creado tests/unit/test_rn_01_05.py con los 38 casos de §5.1 a §5.5 (RN01-01
+  a RN05-09). No lo he ejecutado, como pediste.
+
+  Cómo está hecho:
+  - Mensajes esperados: están escritos en el propio test, copiados de
+    docs/diseno.md (§5.1 y las decisiones 2 y 4). No se importa ninguno de app/,
+    así que si el código cambia un texto, el test falla. De app/ solo uso db y
+    la constante ESTADO_CANCELADA, para crear la reserva cancelada de RN01-07.
+  - Marcadores e ids: cada test lleva @pytest.mark.alta y cada caso un id del
+    tipo RN01-03-solapa-por-el-final, sin tildes para que -k funcione sin
+    problemas. Los casos que necesitan una preparación distinta (RN01-07 a
+    RN01-10 y RN02-09) tienen su propio test, pero también usan parametrize con
+    su id.
+  - Fixtures: uso servicio, horario, sala, sala_pequena (para la "otra sala" de
+    RN01-08) y socio, porque crear_reserva_bd necesita un titular. He añadido en
+    el archivo una fixture local, reserva_existente (martes de 10:00 a 11:00).
+  - Importación de conftest: AHORA y crear_reserva_bd se importan con from
+    conftest import .... Funciona porque tests/ no tiene __init__.py y pytest
+    añade esa carpeta a sys.path.
+
+  Decisiones que debes revisar:
+  - RN01-09: la reserva de 11:30 se inserta antes que la de 10:00. Así el test
+    comprueba que se cita la primera por hora de inicio y no la primera
+    insertada.
+  - RN02-07: lo he dividido en dos casos, domingo por la mañana y por la tarde.
+  - RN02-08: uso martes 19:00 → miércoles 09:00. Las dos horas están dentro del
+    horario por separado, así que solo falla si se detecta que la reserva cruza
+    la medianoche. El diseño dice solo "fuera de horario"; espero
+    "(08:00–20:00)" porque el martes y el miércoles tienen el mismo horario.
+  - RN02-09: cargo el horario completo y borro solo la fila del martes.
+  - RN05-09: el inicio con segundos (09:00:01) lo da como fallo el plan; el
+    diseño no menciona los segundos.
+
+  Resumen: el archivo cubre los 38 casos de RN-01 a RN-05 con los mensajes de
+  docs/diseno.md y no he tocado app/. Ejecuta pytest tests/unit/test_rn_01_05.py
+  -v y comprueba que salen 38 tests, también con -m alta. Si alguno falla,
+  pásame la salida y vemos si el error es del test o de la aplicación (§7.1 del
+  plan).
+
+> Crea tests/unit/test_rn_06_08.py con pruebas unitarias de RN-06 (máximo 3
+  reservas activas futuras por socio; el admin sin límite), RN-07 (cancelación
+  hasta 24 h antes del inicio, inclusive) y RN-08 (sala desactivada) de
+  ReservaService, siguiendo los casos de docs/plan_pruebas.md §5.6 a §5.8 que
+  el plan asigna a test_rn_06_08.py (los que asigna a test_servicio.py o a
+  integración déjalos para después). Usa el mismo estilo que
+  tests/unit/test_rn_01_05.py: parametrize con ids del plan, @pytest.mark.alta,
+  mensajes exactos copiados de docs/diseno.md y fixtures de tests/conftest.py
+  (servicio, socio, admin, sala, sala_inactiva, crear_reserva_bd, AHORA).
+  Incluye los valores límite: 3.ª y 4.ª reserva, 24 h exactas y 24 h menos un
+  minuto, y qué reservas cuentan o no para el máximo (canceladas, pasadas, en
+  curso) según el diseño. No modifiques nada de app/; si crees que un test
+  falla por un error de la app, avísame y no lo corrijas. Modifica solo ese
+  archivo. No ejecutes comandos.
+
+● Write(tests\unit\test_rn_06_08.py)
+  ⎿  Wrote 272 lines to tests\unit\test_rn_06_08.py
+       1 """Pruebas unitarias de las reglas RN-06 a RN-08 de ReservaServi
+         ce.
+       2
+       3 Siguen los casos de docs/plan_pruebas.md, §5.6 a §5.8, que el pl
+         an asigna
+       4 a este archivo (§6.2): RN06-01 a RN06-09, RN07-01 a RN07-05 y RN
+         08-01. Los
+       5 casos RN07-06 a RN07-11 (cancelar_reserva) van en tests/unit/tes
+         t_servicio.py
+       6 y RN08-02 y RN08-03 en las pruebas de integración.
+     … +266 lines (ctrl+o to expand)
+
+● He creado tests/unit/test_rn_06_08.py con los casos que el plan asigna a este
+  archivo: RN06-01 a 09, RN07-01 a 05 y RN08-01. RN07-06 a 11 quedan para
+  test_servicio.py, y RN08-02 y 03 para integración. No lo he ejecutado, como
+  pediste.
+
+  Cómo está hecho:
+  - Sigue el estilo de test_rn_01_05.py: parametrize con ids del plan,
+    @pytest.mark.alta y los mensajes copiados de docs/diseno.md.
+  - RN-06: el socio tiene 2 reservas futuras y se añade una tercera de cada
+    tipo: en curso, con fin igual a AHORA, cancelada o pasada. Solo se llega al
+    máximo si esa tercera cuenta.
+  - RN06-09: el socio tiene 2 y el otro socio 1. Si el código contara las
+    reservas de los dos, llegaría a 3 y el test fallaría.
+  - RN-07: la reserva es el martes a las 15:00. Para RN07-02 y RN07-05 creo un
+    ReservaService(ahora=...) propio, como indica el plan, en vez de usar la
+    fixture servicio.
+
+  Casos que he añadido y no están en el plan:
+  - 24 h menos 1 minuto: el plan prueba 24 h menos 1 s. Lo pediste tú, y además
+    es el ejemplo del diseño ("cancela el domingo a las 10:01"), así que he
+    añadido también este caso con el id RN07-02-...-1-min.
+  - Admin con 4 reservas: además de con 3 (RN06-07).
+  - Sala activa en RN08-01: un caso de contraste que debe devolver None.
+
+  Si prefieres limitarte a los casos del plan, dímelo y los quito.
+
+  Comparando los resultados del diseño con las validaciones de app/, no espero
+  ningún fallo de la aplicación.
+
+  Resumen: el archivo cubre RN-06 a RN-08 con los límites que pediste: 3.ª y 4.ª
+  reserva, 24 h exactas, 24 h menos 1 s y menos 1 min, y qué reservas cuentan
+  para el máximo. Ejecuta pytest tests/unit/test_rn_06_08.py -v (salen 18 tests)
+  y revisa si te parecen bien los casos añadidos.
+
+> Mantén los 3 casos añadidos
+
+● De acuerdo: se mantienen los tres casos añadidos (24 h menos 1 minuto, admin
+  con 4 reservas y el contraste con sala activa en RN08-01). No he modificado
+  nada.
+
+  Resumen: tests/unit/test_rn_06_08.py se queda como estaba, con 18 tests.
+  Ejecuta pytest tests/unit/test_rn_06_08.py -v y pásame la salida si falla
+  alguno.
+
+> Crea tests/unit/test_servicio.py con pruebas unitarias de los métodos
+  públicos de ReservaService y de ErrorReserva, siguiendo los casos de
+  docs/plan_pruebas.md: RN07-06 a RN07-11 de §5.7 (cancelar_reserva: reserva
+  ajena, ya cancelada, admin a menos de 24 h, admin en curso, admin con fin ==
+  AHORA, y estado/cancelada_en/cancelada_por_id tras cancelar sin borrar la
+  fila) y SRV-01 a SRV-07 de §5.9 (crear_reserva, decisión 6 sobre qué errores
+  se muestran solos y cuáles juntos, que no se guarda nada si hay error,
+  ErrorReserva con texto o lista, y consultar_ocupacion). Mismo estilo que los
+  otros dos archivos: parametrize con ids del plan, la prioridad del plan como
+  marcador, mensajes copiados de docs/diseno.md y fixtures de
+  tests/conftest.py. Crea también tests/test_entorno.py con T-ENT-01 (§4 del
+  plan: TestConfig usa sqlite:///:memory:, TESTING es True y la URI de la app
+  no apunta a instance/reservasalas.db). No modifiques nada de app/; si crees
+  que un test falla por un error de la app, avísame y no lo corrijas. Modifica
+  solo esos dos archivos. No ejecutes comandos.
+
+  Read 2 files (ctrl+o to expand)
+
+● Write(tests\unit\test_servicio.py)
+  ⎿  Wrote 428 lines to tests\unit\test_servicio.py
+       1 """Pruebas unitarias de los métodos públicos de ReservaService y
+          de ErrorReserva.
+       2
+       3 Siguen los casos de docs/plan_pruebas.md que el plan asigna a es
+         te archivo
+       4 (§6.2):
+       5
+       6 - §5.7, RN07-06 a RN07-11: cancelar_reserva.
+       7 - §5.9, SRV-01 a SRV-07: crear_reserva (decisión 6), ErrorReserv
+         a y
+     … +421 lines (ctrl+o to expand)
+
+● Update(tests\unit\test_servicio.py)
+  ⎿  Added 2 lines, removed 1 line
+      328              socio, sala_reserva, inicio, fin, asistentes, MOTI
+           VO
+      329          )
+      330 
+      331 -    db.session.rollback()                                     
+      331 +    # Sin rollback: si el servicio hubiera añadido la reserva 
+          +a la sesión                                                   
+      332 +    # sin confirmarla, el autoflush de la consulta también la 
+          +contaría.                                                     
+      333      assert contar_reservas() == antes
+      334 
+      335 
+
+● Now the environment test.
+
+● Write(tests\test_entorno.py)
+  ⎿  Wrote 38 lines to tests\test_entorno.py
+       1 """Prueba del entorno de pruebas (docs/plan_pruebas.md, §4.1, T-
+         ENT-01).
+       2
+       3 Comprueba que los tests usan una BD SQLite en memoria y nunca la
+          BD real
+       4 instance/reservasalas.db, que los tests podrían borrar o ensucia
+         r.
+       5 """
+       6
+       7 import pytest
+     … +31 lines (ctrl+o to expand)
+
+● He creado los dos archivos que pediste: tests/unit/test_servicio.py con 21
+  tests y tests/test_entorno.py con 1. No los he ejecutado.
+
+  El §8 del plan preveía test_entorno.py en una petición aparte. Lo he hecho en
+  esta porque así lo pediste; quizá te convenga anotarlo en el registro de
+  prompts.
+
+  Cosas que debes revisar:
+  - Tres mensajes no están en el diseño. "Solo puedes cancelar tus propias
+    reservas", "La reserva ya está cancelada" y "No se puede cancelar una
+    reserva que ya ha terminado" no aparecen en docs/diseno.md; los he copiado
+    de §5.7 del plan y lo indico en la cabecera del archivo. Si quieres que
+    manden en el diseño, habría que añadirlos allí (por ejemplo, como una
+    decisión en §11).
+  - Prioridades:
+    - RN07-06 a 11 y SRV-01 a 06 llevan alta, porque §2 del plan pone
+      cancelar_reserva y la forma de juntar los errores en prioridad alta.
+    - SRV-07 lleva media, porque consultar_ocupacion es RF-03 y el plan la pone
+      en prioridad media.
+    - SRV-01 (reserva válida) es dudoso: RF-04 es de prioridad media en §6.1. Lo
+      he dejado en alta, pero dime si lo prefieres en media.
+  - SRV-04: el diseño no dice en qué orden van los tres mensajes, así que los
+    comparo sin tener en cuenta el orden. El aforo es 4 porque uso
+    sala_inactiva.
+  - SRV-05: compruebo el número de filas sin hacer rollback. Así el test falla
+    también si el servicio añade la reserva a la sesión aunque no la confirme.
+
+  Comprobaciones añadidas que no pide el plan:
+  - En RN07-06 y RN07-10 también compruebo que la reserva sigue activa después
+    del error.
+  - En SRV-07 hay un cuarto caso, un día sin reservas, que debe devolver una
+    lista vacía.
+
+  T-ENT-01: además de lo que pide el plan, comprueba que el motor de la
+  aplicación usa :memory: (db.engine.url.database). Si esa línea fallara, sería
+  por cómo Flask-SQLAlchemy guarda la URL y no por un error de la app; avísame
+  si pasa.
+
+  Comparando el diseño con el código de app/, no espero ningún fallo de la
+  aplicación.
+
+  Resumen: he creado los dos archivos con todos los casos que pediste. Ejecuta
+  pytest tests/unit/test_servicio.py tests/test_entorno.py -v (deben salir 22
+  tests) y dime qué hacemos con los tres mensajes que no están en el diseño y
+  con la prioridad de SRV-01.
+
+> Mantén los tres mensajes como están, con la nota en la cabecera; no
+  modificaremos docs/diseno.md porque es la documentación de la Actividad 1, y
+  el hallazgo lo documentaré en el informe. Cambia SRV-01 a @pytest.mark.media
+  para que coincida con la matriz de trazabilidad (RF-04 es media). El resto lo
+  acepto, incluidas las comprobaciones añadidas. Modifica solo
+  tests/unit/test_servicio.py. No ejecutes comandos.
+
+● Update(tests\unit\test_servicio.py)
+  ⎿  Added 1 line, removed 1 line
+      197  # ------------------------------------------------------------
+           ----------
+      198 
+      199 
+      200 -@pytest.mark.alta                                             
+      200 +@pytest.mark.media                                            
+      201  @pytest.mark.parametrize(
+      202      ("inicio", "fin", "asistentes"),
+      203      [
+
+● He cambiado SRV-01 (test_srv_crear_reserva_valida) de @pytest.mark.alta a
+  @pytest.mark.media en tests/unit/test_servicio.py. Ahora coincide con la
+  matriz de trazabilidad, donde RF-04 es de prioridad media. Los tres mensajes y
+  la nota de la cabecera siguen igual.
+
+  Resumen: solo ha cambiado el marcador de SRV-01. Ahora pytest -m alta
+  tests/unit/test_servicio.py debería dar 16 tests, porque SRV-01 y los 4 de
+  SRV-07 ya no entran. pytest -m media debería dar 5.
