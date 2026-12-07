@@ -1,0 +1,239 @@
+
+> Lee CLAUDE.md, docs/plan_pruebas.md (§4.5, §4.6 y §5.13) y tests/conftest.py.
+  Crea tests/e2e/conftest.py según §4.5: una subclase de TestConfig definida
+  en ese archivo con una BD SQLite en un fichero de la carpeta temporal de
+  pytest y CSRF activado; una fixture que cree la app con ella, cargue los
+  datos base que necesitan E2E-01 a E2E-03 (horario, socio, admin, una sala
+  normal y otra de aforo 2), la arranque con werkzeug.serving.make_server en
+  127.0.0.1 con puerto 0 en un hilo y devuelva la URL base, y al terminar pare
+  el servidor y libere el fichero; y una fixture que bloquee con page.route las
+  peticiones a cdn.jsdelivr.net y fije un tamaño de ventana de escritorio.
+  Marca automáticamente con pytest.mark.e2e los tests de esa carpeta. No
+  importes seed.py ni toques app/config.py. Modifica solo ese archivo. No
+  ejecutes comandos.
+
+  Searched for 3 patterns, read 6 files (ctrl+o to expand)
+
+● Write(tests\e2e\conftest.py)
+  ⎿  Wrote 170 lines to tests\e2e\conftest.py
+       1 """Fixtures de las pruebas de interfaz (E2E) con Playwright (Act
+         ividad 2).
+       2
+       3 Siguen docs/plan_pruebas.md, §4.5 y §4.6:
+       4
+       5 - La aplicación usa ConfigE2E, una subclase de TestConfig defini
+         da aquí: BD
+       6   SQLite en un fichero de la carpeta temporal de pytest (el serv
+         idor y el
+       7   test se ejecutan en hilos distintos, y una BD en memoria no se
+     … +164 lines (~6 KB) (ctrl+o to expand)
+
+● He creado tests/e2e/conftest.py y no he ejecutado ningún comando. Antes de
+  lanzar pytest hay un problema que, si no me equivoco, rompería toda la suite.
+  Lo he deducido de cómo pytest importa los conftest.py, pero no lo he podido
+  comprobar.
+
+  El problema: tests/ y tests/e2e/ no tienen __init__.py. Por eso pytest importa
+  los dos conftest.py con el mismo nombre de módulo, conftest. Recoge las
+  carpetas por orden alfabético y e2e/ va antes que integration/ y unit/. Al
+  cargar el conftest de e2e/, sustituye al de la raíz en sys.modules. A partir
+  de ahí, los from conftest import EMAIL_SOCIO, ... de los tests de integración
+  y unitarios cogerían el de E2E y fallarían con ImportError. Pasaría también
+  con -m "not e2e", porque los marcadores se aplican después de recoger los
+  tests.
+
+  Lo que propongo: crear un tests/e2e/__init__.py vacío. Así el de E2E se
+  importa como e2e.conftest y no choca con el de la raíz. Además, test_flujos.py
+  podrá usar from conftest import ... igual que el resto. No lo he creado
+  porque no estaba en la petición. ¿Lo hago?
+
+  Cómo queda el archivo:
+  - ConfigE2E(TestConfig): activa CSRF y deja la URI de la BD en None. La
+    fixture la fija en cada test con monkeypatch, que la restaura al terminar.
+  - Fixture app: en esta carpeta sustituye a la de tests/conftest.py. Usa un
+    fichero SQLite en tmp_path, y al terminar llama a drop_all y a
+    engine.dispose() para dejar libre el fichero. Esto es una diferencia
+    respecto a lo que pediste, porque la creación de la app queda separada del
+    arranque del servidor. Lo he hecho así para que las fixtures horario, socio,
+    admin, sala y sala_pequena de la raíz guarden sus datos en esta BD sin
+    duplicar código.
+  - Fixture url_base: carga esos datos y arranca make_server en 127.0.0.1 con
+    puerto 0 en un hilo. Devuelve una URL del tipo http://127.0.0.1:NNNN y al
+    terminar para el servidor. No la he llamado base_url porque ese nombre ya lo
+    usa pytest-playwright con otro alcance y habría dado error de alcance
+    (ScopeMismatch).
+  - Fixture pagina: bloquea con page.route las peticiones a cdn.jsdelivr.net y
+    pone la ventana a 1280×800, más ancha que el punto en que Bootstrap pliega
+    el menú.
+  - Marcador e2e: lo añade un pytest_collection_modifyitems con tryfirst,
+    filtrando por la ruta de la carpeta. Así se aplica antes de que actúe -m.
+
+  Qué revisar o probar: decide lo del __init__.py y, después, ejecuta pytest
+  (sin E2E) para confirmar que la suite sigue recogiendo y pasando todos los
+  tests. Las fixtures E2E se probarán de verdad cuando exista test_flujos.py.
+
+> Sí, crea tests/e2e/init.py vacío. Acepto también el diseño (fixture app
+  propia en e2e, url_base en vez de base_url, pagina con el CDN bloqueado).
+  Modifica solo eso. No ejecutes comandos
+
+● Write(tests\e2e\__init__.py)
+  ⎿  Wrote 1 line to tests\e2e\__init__.py
+      1 (No content)
+
+● He creado tests/e2e/init.py (tests/e2e/__init__.py) vacío. En tu mensaje ponía
+  init.py; supongo que el editor se comió los guiones bajos, así que lo he
+  llamado __init__.py. No he tocado nada más ni he ejecutado ningún comando.
+
+  Ahora pytest importará el de E2E como e2e.conftest y no sustituirá al conftest
+  de la raíz.
+
+  Qué probar: ejecuta pytest. Deberían recogerse y pasar los mismos tests que
+  antes, sin ningún ImportError en tests/integration/ ni en tests/unit/.
+
+> (.venv) PS F:\UNIR\GCDS_IA\reservasalas> pytest
+  =============================================== test session starts
+  ================================================
+  platform win32 -- Python 3.14.8, pytest-9.0.3, pluggy-1.7.0
+  rootdir: F:\UNIR\GCDS_IA\reservasalas
+  configfile: pytest.ini
+  testpaths: tests
+  plugins: cov-7.1.0, playwright-0.10.0
+  collected 172 items
+
+
+  tests\integration\test_admin.py ...........................
+                                  [ 15%]
+  tests\integration\test_auth.py ...............
+                                  [ 24%]
+  tests\integration\test_reservas.py ........
+                                  [ 29%]
+  tests\integration\test_salas.py ................
+                                  [ 38%]
+  tests\test_entorno.py .
+                                  [ 38%]
+  tests\unit\test_formularios_auth.py ............................
+                                  [ 55%]
+  tests\unit\test_rn_01_05.py ......................................
+                                  [ 77%]
+  tests\unit\test_rn_06_08.py ..................
+                                  [ 87%]
+  tests\unit\test_servicio.py .....................
+                                  [100%]
+
+  =============================================== 172 passed in 26.95s
+  ===============================================
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas>
+
+● Los 172 tests pasan y no hay ningún ImportError, así que el conftest de
+  tests/e2e/ ya no tapa al de la raíz. No he modificado nada.
+
+  Esta ejecución solo confirma que la suite sigue igual que antes. Las fixtures
+  nuevas (app para E2E, url_base y pagina) y el marcado automático con e2e aún
+  no se han probado, porque todavía no hay ningún test en tests/e2e/.
+
+  Qué revisar después: cuando exista tests/e2e/test_flujos.py, pytest debería
+  mostrar sus tests como deselected. Con pytest -m e2e se ejecutarán contra el
+  servidor local. Antes hace falta instalar el navegador con playwright install
+  chromium, si no lo has hecho ya.
+
+> Crea tests/e2e/test_flujos.py con E2E-01 a E2E-03 de §5.13 usando la fixture
+  page de pytest-playwright y las fixtures de tests/e2e/conftest.py:
+  localizadores por rol, etiqueta o texto, esperas con expect (nunca sleep), un
+  día laborable lejano calculado con proximo_dia_semana, y en E2E-03 aceptar
+  el confirm() con page.on("dialog") comprobando que su texto cita la sala.
+  Prioridad baja además de e2e. No modifiques nada de app/; si crees que un
+  test falla por un error de la app, avísame y no lo corrijas. Modifica solo
+  ese archivo. No ejecutes comandos.
+
+  Searched for 3 patterns, read 10 files, recalled 1 memory (ctrl+o to expand)
+
+● Ya tengo las plantillas y los mensajes. Ahora miro cómo ponen el id del plan
+  los tests que no tienen parámetros, para seguir el mismo estilo.
+
+  Searched for 3 patterns (ctrl+o to expand)
+
+● Ahora escribo tests/e2e/test_flujos.py.
+
+● Write(tests\e2e\test_flujos.py)
+  ⎿  Wrote 277 lines to tests\e2e\test_flujos.py
+       1 """Pruebas de interfaz (E2E) de los flujos principales con Playw
+         right.
+       2
+       3 Siguen docs/plan_pruebas.md, §5.13 (E2E-01 a E2E-03) y §4.5:
+       4
+       5 - E2E-01: el socio inicia sesión, abre una sala, pulsa "Reservar
+          esta
+       6   sala", rellena un día laborable lejano y guarda. Aparece "Rese
+         rva creada
+       7   correctamente." y la reserva figura en "Próximas" de "Mis rese
+     … +271 lines (~10 KB) (ctrl+o to expand)
+
+● He creado tests/e2e/test_flujos.py con E2E-01, E2E-02 y E2E-03, cada uno
+  marcado baja. El marcador e2e se lo añade el conftest de la carpeta. No he
+  ejecutado nada, así que no sé todavía si pasan. Revisando las plantillas y las
+  rutas no he visto ningún error de la app que vaya a hacerlos fallar.
+
+  - E2E-01: el socio inicia sesión, abre "Sala Mediana" y reserva un martes
+    lejano de 10:00 a 11:00. El test comprueba el mensaje "Reserva creada
+    correctamente." y que la fila está en "Próximas": el contador vale 1, la
+    fila tiene el botón "Cancelar" y "Pasadas" y "Canceladas" están vacías.
+  - E2E-02: el socio intenta reservar "Sala Pequeña" con 5 asistentes. El test
+    comprueba que sigue en "Nueva reserva", que la alerta dice "Supera el aforo
+    máximo (2)" y que los cinco campos conservan lo escrito.
+  - E2E-03: el admin va a "Gestionar salas" y pulsa "Desactivar" en "Sala
+    Mediana". Antes, page.on("dialog") queda preparado para aceptar el confirm()
+    y guardar su tipo y su texto. El test comprueba el mensaje de
+    desactivación, que la fila pone "Inactiva" y tiene "Reactivar", y que hubo
+    un único confirm() con el texto exacto que cita la sala.
+
+  Dos puntos que conviene que revises:
+  - Tarjetas del listado: no tienen un rol propio, así que las busco con la
+    clase .card y las filtro por el encabezado con el nombre de la sala. Es la
+    única excepción a buscar por rol, etiqueta o texto.
+  - Desplegables de hora: en E2E-02 doy por hecho que el valor de cada opción es
+    "HH:MM:SS", por ejemplo "10:00:00", porque WTForms usa str(time). Si ese
+    test falla en las horas, es por esto y no por la app.
+
+  Qué probar: ejecuta playwright install chromium si aún no lo has hecho y
+  después pytest -m e2e. Un pytest normal debería mostrar estos 3 tests como
+  deselected.
+
+> Revisé los dos puntos: acepto la excepción de .card y la suposición de las
+  horas queda confirmada, porque los 3 E2E pasan
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas> pytest -m e2e -v | Tee-Object
+  docs\evidencias_act2\pytest_e2e.txt
+  ============================= test session starts
+  =============================
+  platform win32 -- Python 3.14.8, pytest-9.0.3, pluggy-1.7.0 --
+  F:\UNIR\GCDS_IA\reservasalas\.venv\Scripts\python.exe
+  cachedir: .pytest_cache
+  rootdir: F:\UNIR\GCDS_IA\reservasalas
+  configfile: pytest.ini
+  testpaths: tests
+  plugins: cov-7.1.0, playwright-0.10.0
+  collecting ... collected 175 items / 172 deselected / 3 selected
+
+  tests/e2e/test_flujos.py::test_e2e_01_socio_crea_reserva[chromium-E2E-01-rese
+  rva-creada] PASSED [ 33%]
+  tests/e2e/test_flujos.py::test_e2e_02_supera_aforo_conserva_datos[chromium-E2
+  E-02-supera-aforo] PASSED [ 66%]
+  tests/e2e/test_flujos.py::test_e2e_03_admin_desactiva_sala[chromium-E2E-03-de
+  sactivar-sala] PASSED [100%]
+
+  ====================== 3 passed, 172 deselected in 8.01s
+  ======================
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas>
+
+● Los 3 E2E pasan y la salida confirma que todo funciona como se esperaba:
+
+  - Marcado automático: -m e2e selecciona justo los 3 tests de tests/e2e/ y deja
+    fuera los otros 172, así que el marcador e2e del conftest se aplica bien.
+  - Ids: el plugin añade chromium delante del id del plan (por ejemplo
+    chromium-E2E-01-reserva-creada), y se puede seguir cada caso hasta §5.13.
+  - Entorno: el servidor local, la BD en fichero temporal y el CSRF activado
+    funcionan, porque los flujos de login, reserva y desactivación envían
+    formularios con token.
+
+  No he modificado nada en esta respuesta. Te queda comprobar que un pytest
+  normal muestra ahora "172 passed, 3 deselected", y guardar esa salida en
+  docs/evidencias_act2/ si te sirve como evidencia.
