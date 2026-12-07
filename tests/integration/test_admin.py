@@ -21,8 +21,20 @@ el listado se pide siempre con ?dia= explícito. La reserva que cancela el
 admin se inserta con crear_reserva_bd a datetime.now() + 12 h: siempre es
 futura y está a menos de 24 h, lo que demuestra que el admin no tiene el
 límite de RN-07.
+
+Casos añadidos tras medir la cobertura (paso 5 del plan, §8):
+- El admin intenta cancelar una reserva terminada o ya cancelada: se ve el
+  mensaje del servicio y la reserva no cambia (RN-07, decisión 9).
+  Prioridad alta.
+- La edición precarga las casillas de equipamiento de la sala; nombre
+  repetido al editar y guardar conservando el propio nombre (RF-08,
+  FRM-07); cancelación del admin sin filtro de sala (RF-10). Prioridad
+  media.
+- Filtro del listado no válido (?dia= o sala_id): aviso y valor por
+  defecto (RF-10, decisión 21). Prioridad baja.
 """
 
+import re
 from datetime import datetime, time, timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -34,6 +46,7 @@ from conftest import (
     EMAIL_ADMIN,
     EMAIL_SOCIO,
     NOMBRE_SALA,
+    NOMBRE_SALA_PEQUENA,
     PASSWORD_ADMIN,
     PASSWORD_SOCIO,
     crear_reserva_bd,
@@ -55,6 +68,11 @@ RUTA_MIS_RESERVAS = "/reservas/mis-reservas"
 
 MSG_NOMBRE_REPETIDO = "Ya existe una sala con ese nombre."
 MSG_SALA_NO_DISPONIBLE = "La sala no está disponible"
+MSG_RESERVA_TERMINADA = "No se puede cancelar una reserva que ya ha terminado"
+MSG_RESERVA_YA_CANCELADA = "La reserva ya está cancelada"
+MSG_CANCELADA_OK = "Reserva cancelada correctamente."
+MSG_FECHA_NO_VALIDA = "La fecha no es válida; se muestra el día de hoy."
+MSG_SALA_NO_EXISTE = "La sala indicada no existe; se muestran todas."
 
 # SEG-13 (plan, §5.11.1).
 # tojson convierte cada comilla simple en una barra invertida seguida de
@@ -134,6 +152,23 @@ def datos_sala(nombre, aforo, descripcion="", equipamientos=()):
         "descripcion": descripcion,
         "equipamientos": list(equipamientos),
     }
+
+
+def casillas_de_equipamiento(pagina):
+    """Devuelve {id de equipamiento: marcada} de las casillas del formulario.
+
+    Busca las etiquetas <input> con name="equipamientos" y comprueba si
+    llevan el atributo checked.
+    """
+    casillas = {}
+    for etiqueta in re.findall(r"<input[^>]*>", pagina):
+        if 'name="equipamientos"' not in etiqueta:
+            continue
+        valor = re.search(r'value="([^"]*)"', etiqueta)
+        casillas[int(valor.group(1))] = (
+            re.search(r"\schecked\b", etiqueta) is not None
+        )
+    return casillas
 
 
 def datos_reserva(dia, hora_inicio, hora_fin, motivo="Reunión de equipo"):
@@ -410,6 +445,102 @@ def test_frm07_nombre_repetido(client, admin, sala, nombre_repetido):
     assert len(todas_las_salas()) == 1
 
 
+@pytest.mark.media
+@pytest.mark.parametrize(
+    ("con_equipamiento", "sin_equipamiento"),
+    [
+        pytest.param(
+            ["Proyector"], ["Pizarra"],
+            id="RF-08-editar-precarga-equipamiento",
+        ),
+    ],
+)
+def test_rf08_editar_precarga_equipamiento(
+    client, admin, sala_pequena, equipamientos,
+    con_equipamiento, sin_equipamiento,
+):
+    """RF-08: al abrir la edición, las casillas reflejan el equipamiento.
+
+    sala_pequena solo tiene Proyector (fixture equipamientos). Si la
+    precarga fallara, las casillas saldrían sin marcar y, al guardar sin
+    tocarlas, la sala perdería su equipamiento.
+    """
+    sala_id = sala_pequena.id
+    ids_con = [equipamientos[nombre].id for nombre in con_equipamiento]
+    ids_sin = [equipamientos[nombre].id for nombre in sin_equipamiento]
+    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+
+    respuesta = client.get(ruta_editar_sala(sala_id))
+
+    assert respuesta.status_code == 200
+    casillas = casillas_de_equipamiento(respuesta.get_data(as_text=True))
+    for equipamiento_id in ids_con:
+        assert casillas[equipamiento_id] is True
+    for equipamiento_id in ids_sin:
+        assert casillas[equipamiento_id] is False
+
+
+@pytest.mark.media
+@pytest.mark.parametrize(
+    "nombre_repetido",
+    [
+        pytest.param(
+            NOMBRE_SALA_PEQUENA.swapcase(),
+            id="FRM-07-editar-con-nombre-de-otra-sala",
+        ),
+    ],
+)
+def test_frm07_editar_con_nombre_de_otra_sala(
+    client, admin, sala, sala_pequena, nombre_repetido
+):
+    """FRM-07 al editar: no se puede usar el nombre de otra sala.
+
+    Se vuelve a mostrar el formulario con el error y la sala conserva su
+    nombre.
+    """
+    sala_id = sala.id
+    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+
+    respuesta = client.post(
+        ruta_editar_sala(sala_id), data=datos_sala(nombre_repetido, 4)
+    )
+
+    assert respuesta.status_code == 200
+    assert MSG_NOMBRE_REPETIDO in respuesta.get_data(as_text=True)
+    assert leer_sala(sala_id).nombre == NOMBRE_SALA
+
+
+@pytest.mark.media
+@pytest.mark.parametrize(
+    ("nombre", "aforo"),
+    [
+        pytest.param(
+            NOMBRE_SALA, 8, id="FRM-07-editar-conservando-su-propio-nombre"
+        ),
+    ],
+)
+def test_frm07_editar_conservando_su_nombre(
+    client, admin, sala, nombre, aforo
+):
+    """FRM-07 al editar: conservar el propio nombre no cuenta como repetido.
+
+    La sala que se edita se excluye de la búsqueda de nombres repetidos, así
+    que se guarda el cambio de aforo.
+    """
+    sala_id = sala.id
+    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+
+    respuesta = client.post(
+        ruta_editar_sala(sala_id), data=datos_sala(nombre, aforo)
+    )
+
+    assert respuesta.status_code == 302
+    assert destino_de_redireccion(respuesta).path == RUTA_ADMIN_SALAS
+    editada = leer_sala(sala_id)
+    assert editada.nombre == nombre
+    assert editada.aforo == aforo
+
+
 # ----------------------------------------------------------------------
 # RF-10: listado y cancelación de reservas por el admin (prioridad media)
 # ----------------------------------------------------------------------
@@ -472,16 +603,22 @@ def test_rf10_listado_con_filtro(
 
 @pytest.mark.media
 @pytest.mark.parametrize(
-    "horas_hasta_el_inicio",
-    [pytest.param(12, id="RF-10-admin-cancela-a-menos-de-24h")],
+    ("horas_hasta_el_inicio", "con_filtro_sala"),
+    [
+        pytest.param(12, True, id="RF-10-admin-cancela-a-menos-de-24h"),
+        pytest.param(
+            12, False, id="RF-10-admin-cancela-sin-filtro-de-sala"
+        ),
+    ],
 )
 def test_rf10_cancelacion_por_el_admin(
-    client, socio, admin, sala, horas_hasta_el_inicio
+    client, socio, admin, sala, horas_hasta_el_inicio, con_filtro_sala
 ):
     """RF-10: el admin cancela una reserva ajena a menos de 24 h.
 
-    Vuelve al listado conservando el filtro (dia y sala_id) y la reserva
-    queda cancelada por el admin, sin borrarse.
+    Vuelve al listado conservando el filtro: dia siempre y sala_id solo si
+    se filtraba por sala (decisión 21, el filtro de sala es opcional). La
+    reserva queda cancelada por el admin, sin borrarse.
     """
     inicio = datetime.now().replace(second=0, microsecond=0) + timedelta(
         hours=horas_hasta_el_inicio
@@ -491,21 +628,133 @@ def test_rf10_cancelacion_por_el_admin(
     )
     reserva_id, sala_id, admin_id = reserva.id, sala.id, admin.id
     dia_filtro = inicio.date().isoformat()
+    filtro = {"dia": dia_filtro}
+    if con_filtro_sala:
+        filtro["sala_id"] = str(sala_id)
     login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
 
     respuesta = client.post(
-        ruta_cancelar_reserva_admin(reserva_id),
-        data={"dia": dia_filtro, "sala_id": str(sala_id)},
+        ruta_cancelar_reserva_admin(reserva_id), data=filtro
     )
 
     assert respuesta.status_code == 302
     destino = destino_de_redireccion(respuesta)
     assert destino.path == RUTA_ADMIN_RESERVAS
     assert parse_qs(destino.query) == {
-        "dia": [dia_filtro],
-        "sala_id": [str(sala_id)],
+        clave: [valor] for clave, valor in filtro.items()
     }
     cancelada = leer_reserva(reserva_id)
     assert cancelada is not None
     assert cancelada.estado == ESTADO_CANCELADA
     assert cancelada.cancelada_por_id == admin_id
+
+
+@pytest.mark.alta
+@pytest.mark.parametrize(
+    ("horas_hasta_el_inicio", "estado", "mensaje"),
+    [
+        pytest.param(
+            -2, ESTADO_ACTIVA, MSG_RESERVA_TERMINADA,
+            id="RF-10-admin-no-cancela-reserva-terminada",
+        ),
+        pytest.param(
+            48, ESTADO_CANCELADA, MSG_RESERVA_YA_CANCELADA,
+            id="RF-10-admin-no-cancela-reserva-ya-cancelada",
+        ),
+    ],
+)
+def test_rf10_cancelacion_rechazada_por_el_admin(
+    client, socio, admin, sala, horas_hasta_el_inicio, estado, mensaje
+):
+    """RF-10 y decisión 9: el admin no cancela reservas terminadas ni ya
+    canceladas.
+
+    La reserva dura 1 h: con inicio hace 2 h ya ha terminado. La ruta
+    vuelve al listado, muestra el mensaje del servicio (se sigue la
+    redirección para ver el flash) y la reserva no cambia.
+    """
+    inicio = datetime.now().replace(second=0, microsecond=0) + timedelta(
+        hours=horas_hasta_el_inicio
+    )
+    ya_cancelada = estado == ESTADO_CANCELADA
+    reserva = crear_reserva_bd(
+        socio, sala, inicio, inicio + timedelta(hours=1),
+        estado=estado,
+        cancelada_en=datetime.now() if ya_cancelada else None,
+        cancelada_por=socio if ya_cancelada else None,
+    )
+    reserva_id = reserva.id
+    cancelada_por_id = socio.id if ya_cancelada else None
+    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+
+    respuesta = client.post(
+        ruta_cancelar_reserva_admin(reserva_id),
+        data={"dia": inicio.date().isoformat()},
+        follow_redirects=True,
+    )
+
+    assert respuesta.status_code == 200
+    pagina = respuesta.get_data(as_text=True)
+    assert mensaje in pagina
+    assert MSG_CANCELADA_OK not in pagina
+    sin_cambios = leer_reserva(reserva_id)
+    assert sin_cambios.estado == estado
+    assert sin_cambios.cancelada_por_id == cancelada_por_id
+
+
+@pytest.mark.baja
+@pytest.mark.parametrize(
+    "dia_texto",
+    [pytest.param("no-es-fecha", id="RF-10-listado-dia-no-valido")],
+)
+def test_rf10_listado_dia_no_valido(client, admin, dia_texto):
+    """RF-10: con ?dia= no válido, el listado avisa y muestra el día de hoy.
+
+    Solo se comprueba el aviso, para no depender de la fecha de hoy
+    (plan, §4.3).
+    """
+    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+
+    respuesta = client.get(
+        RUTA_ADMIN_RESERVAS, query_string={"dia": dia_texto}
+    )
+
+    assert respuesta.status_code == 200
+    assert MSG_FECHA_NO_VALIDA in respuesta.get_data(as_text=True)
+
+
+@pytest.mark.baja
+@pytest.mark.parametrize(
+    "sala_id_texto",
+    [
+        pytest.param("abc", id="RF-10-listado-sala-id-no-numerico"),
+        pytest.param("9999", id="RF-10-listado-sala-inexistente"),
+    ],
+)
+def test_rf10_listado_sala_no_valida(
+    client, socio, admin, sala, sala_pequena, sala_id_texto
+):
+    """RF-10: con un sala_id no válido, el listado avisa y no filtra por sala.
+
+    El día va explícito; se ven las reservas de las dos salas.
+    """
+    dia = proximo_dia_semana(MARTES)
+    crear_reserva_bd(
+        socio, sala, en(dia, 10), en(dia, 11), motivo="Motivo sala mediana"
+    )
+    crear_reserva_bd(
+        socio, sala_pequena, en(dia, 12), en(dia, 13),
+        motivo="Motivo sala pequeña",
+    )
+    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+
+    respuesta = client.get(
+        RUTA_ADMIN_RESERVAS,
+        query_string={"dia": dia.isoformat(), "sala_id": sala_id_texto},
+    )
+
+    assert respuesta.status_code == 200
+    pagina = respuesta.get_data(as_text=True)
+    assert MSG_SALA_NO_EXISTE in pagina
+    assert "Motivo sala mediana" in pagina
+    assert "Motivo sala pequeña" in pagina

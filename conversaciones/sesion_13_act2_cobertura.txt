@@ -1,0 +1,2003 @@
+
+> Lee CLAUDE.md, docs/plan_pruebas.md (§2 y §7) y docs/diseno.md. Este es el
+  informe de cobertura con ramas (sin los E2E):
+  Name                              Stmts   Miss Branch BrPart  Cover   Missing
+  -----------------------------------------------------------------------------
+  app\__init__.py                      27      1      0      0    96%   36
+  app\blueprints\__init__.py            0      0      0      0   100%
+  app\blueprints\admin.py             146     15     34     10    85%
+  107-112, 137->143, 157, 164, 177, 196, 214->222, 217-218, 225->227, 228, 236,
+  301-303
+  app\blueprints\auth.py               38      2     14      3    90%   35,
+  38->56, 53
+  app\blueprints\reservas.py           47      0      6      1    98%   36->54
+  app\blueprints\salas.py              63      1     18      2    96%   46->55,
+  66
+  app\config.py                        12      0      0      0   100%
+  app\extensions.py                     6      0      0      0   100%
+  app\forms.py                         55      0      8      0   100%
+  app\models.py                        82      6      2      1    92%   84,
+  106, 124, 161, 180, 193
+  app\services\__init__.py              0      0      0      0   100%
+  app\services\reserva_service.py     113      0     52      0   100%
+  -----------------------------------------------------------------------------
+  TOTAL                               589     25    134     17    94%
+  . Analiza qué líneas y ramas sin cubrir de app/services/reserva_service.py,
+  app/blueprints/, app/models.py y app/forms.py corresponden a comportamientos
+  importantes de docs/diseno.md o de docs/plan_pruebas.md, y cuáles no merece
+  la pena cubrir (por ejemplo, código sin uso o ramas defensivas imposibles),
+  justificando cada una. El objetivo de §7 del plan es al menos 90 % en
+  reserva_service.py y 80 % en app/. No crees ni modifiques archivos todavía:
+  dame la lista priorizada.
+
+● Voy a leer el diseño, el plan y el código implicado.
+
+  Read 8 files (ctrl+o to expand)
+
+● Ahora reviso qué cubren ya los tests de integración para no proponer casos
+  duplicados.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Lo primero: los dos umbrales de §7 ya se cumplen. reserva_service.py está al
+  100 % (umbral: 90 %) y app/ al 94 % (umbral: 80 %). forms.py también está al
+  100 %. Así que lo que falta no hace falta para la aceptación. La pregunta es
+  qué huecos ocultan comportamientos del diseño que no se han probado.
+
+  Prioridad alta: merece la pena cubrirlos
+
+  #: 1
+  Archivo:líneas: models.py:192-193 (app/models.py#L192-L193)
+  Qué es: cargar_usuario devuelve None cuando el usuario existe pero está
+    desactivado (el 1 de BrPart es esta rama)
+  Por qué importa: Decisión 15 y RNF-05. Una cuenta desactivada tiene que
+    perder también la sesión que ya tenía abierta. SEG-10 solo prueba que no
+    puede iniciar sesión. Caso: el socio inicia sesión, se pone activo=False
+    en la BD y una ruta protegida redirige (302) al login. Es seguridad, así
+    que encaja con la prioridad alta de §2
+  ────────────────────────────────────────
+  #: 2
+  Archivo:líneas: admin.py:301-303 (app/blueprints/admin.py#L301-L303)
+  Qué es: Cancelación del admin por la ruta cuando el servicio lanza
+    ErrorReserva
+  Por qué importa: RN-07 y decisión 9 (RF-10). El servicio lo prueba RN07-10
+    en las unitarias, pero no se ha comprobado que la ruta muestre el mensaje
+    y deje la reserva sin tocar. Caso: el admin cancela una reserva terminada
+    o ya cancelada, aparece "No se puede cancelar una reserva que ya ha
+    terminado" y el estado sigue igual
+
+  Prioridad media: recomendables
+
+  #: 3
+  Archivo:líneas: admin.py:157 (app/blueprints/admin.py#L157)
+  Qué es: Precarga de las casillas de equipamiento al abrir la edición (GET)
+  Por qué importa: RF-08. Si falla, el formulario aparece sin las casillas
+    marcadas, y al guardar sin tocarlas la sala pierde su equipamiento. Caso:
+    GET de la edición de una sala con Proyector, y la casilla sale marcada
+    (checked)
+  ────────────────────────────────────────
+  #: 4
+  Archivo:líneas: admin.py:164 (app/blueprints/admin.py#L164)
+  Qué es: La edición vuelve a mostrar el formulario tras un error
+  Por qué importa: FRM-07 en la edición. Ahora mismo solo se prueba en el
+    alta. Hay dos casos: (a) renombrar a un nombre que ya tiene otra sala →
+    "Ya existe una sala con ese nombre."; (b) guardar sin cambiar el propio
+    nombre → no debe dar ese error. La rama (b) sí se ejecuta, pero no hay
+    ningún test que compruebe su resultado: test_rf08_edicion_de_sala cambia
+    el nombre
+  ────────────────────────────────────────
+  #: 5
+  Archivo:líneas: auth.py:53 (app/blueprints/auth.py#L53)
+  Qué es: Login con un next interno válido
+  Por qué importa: RF-01. Es la otra cara de SEG-07: hoy solo se comprueba que
+    un next externo se ignora, no que uno interno funcione. Caso:
+    next=/reservas/mis-reservas redirige ahí
+  ────────────────────────────────────────
+  #: 6
+  Archivo:líneas: admin.py:236 (app/blueprints/admin.py#L236)
+  Qué es: La cancelación del admin vuelve al listado sin filtro de sala
+  Por qué importa: RF-10 y decisión 21: el filtro de sala es opcional. Caso:
+    el POST sin sala_id redirige solo con dia. Se puede hacer como segundo
+    pytest.param de test_rf10_cancelacion_por_el_admin
+  ────────────────────────────────────────
+  #: 7
+  Archivo:líneas: reservas.py:36->54 (app/blueprints/reservas.py#L36)
+  Qué es: Formulario de reserva con errores de formato (o GET)
+  Por qué importa: RF-04, decisión 17 y RNF-06. Se vuelve a mostrar con el
+    error junto al campo y no se guarda nada. Ahora solo lo cubre E2E-02, que
+    está fuera de la medición. Caso: POST con un motivo de 2 caracteres → 200
+    y la tabla de reservas no cambia
+
+  Prioridad baja: opcionales, son baratos
+
+  #: 8
+  Archivo:líneas: admin.py:217-218 (app/blueprints/admin.py#L217-L218),
+    225->227, 228 (app/blueprints/admin.py#L225-L228)
+  Qué es: ?dia= no válido, y sala_id no numérico o de una sala que no existe,
+    en el listado del admin
+  Comentario: Es el equivalente de OCU-09 en RF-10 (aviso y vuelta al día de
+    hoy o a todas las salas). Basta comprobar el texto del aviso, sin mirar
+    las reservas del día
+  ────────────────────────────────────────
+  #: 9
+  Archivo:líneas: salas.py:46->55 (app/blueprints/salas.py#L46)
+  Qué es: Filtro de salas no válido (aforo_minimo=abc)
+  Comentario: RF-02: muestra todas las salas activas sin filtrar. Impacto solo
+    de usabilidad
+  ────────────────────────────────────────
+  #: 10
+  Archivo:líneas: admin.py:137->143 (app/blueprints/admin.py#L137)
+  Qué es: GET de "Nueva sala"
+  Comentario: Solo comprueba que la página se renderiza (prioridad baja en §2)
+  ────────────────────────────────────────
+  #: 11
+  Archivo:líneas: auth.py:35 (app/blueprints/auth.py#L35), 38->56
+    (app/blueprints/auth.py#L38)
+  Qué es: Usuario con sesión abierta que entra en /login; GET del formulario
+    de login
+  Comentario: No hay ninguna regla del diseño detrás. Llama la atención que
+    ningún test renderiza la página de login, porque SEG-01 no sigue la
+    redirección
+  ────────────────────────────────────────
+  #: 12
+  Archivo:líneas: admin.py:177 (app/blueprints/admin.py#L177), 196
+    (app/blueprints/admin.py#L196)
+  Qué es: Desactivar una sala que ya está inactiva o reactivar una que ya está
+    activa
+  Comentario: Son ramas defensivas: la interfaz solo muestra el botón que
+    corresponde al estado actual. Solo se llega a ellas con un POST manual o
+    con dos pestañas abiertas. Son baratas, pero aportan poco
+
+  No merece la pena cubrirlos
+
+  Archivo:líneas: admin.py:107-112 (app/blueprints/admin.py#L107-L112)
+  Motivo: Es el IntegrityError de una carrera entre dos peticiones que crean
+    el mismo nombre. Es concurrencia, fuera del alcance (§1.3 y decisión 7).
+    Solo se puede provocar con un mock de db.session.commit, y entonces se
+    probaría el mock más que la aplicación. El nombre repetido "normal" ya lo
+    cubre FRM-07
+  ────────────────────────────────────────
+  Archivo:líneas: salas.py:66 (app/blueprints/salas.py#L66) y
+    admin.py:214->222 (app/blueprints/admin.py#L214)
+  Motivo: Son las ramas sin ?dia=, que usan date.today(). §4.3 pide justamente
+    pasar siempre un dia explícito para no depender del reloj. Un test sin dia
+    solo podría comprobar "200 OK"
+  ────────────────────────────────────────
+  Archivo:líneas: models.py:84, 106, 124, 161, 180 (app/models.py#L84)
+  Motivo: Son los __repr__. Solo sirven para depurar y no hay ningún requisito
+    detrás
+  ────────────────────────────────────────
+  Archivo:líneas: app/__init__.py:36 (app/__init__.py#L36)
+  Motivo: La redirección de / al listado de salas no estaba en la lista que
+    pediste. Es trivial; si acaso, iría con la prioridad baja
+
+  Código sin uso que encontré (el informe no lo marca porque se ejecuta al
+  importar el módulo): en admin.py:17 (app/blueprints/admin.py#L17) y
+  admin.py:35-43 (app/blueprints/admin.py#L35-L43) quedan el import de
+  render_template_string y PLANTILLA_EN_CONSTRUCCION, de cuando las pantallas
+  eran provisionales. No hay que probarlos; habría que eliminarlos. Según
+  CLAUDE.md, borrar código necesita tu confirmación, así que lo dejo como
+  propuesta para una petición aparte.
+
+  ---
+
+  Resumen: no he creado ni modificado ningún archivo. Los umbrales de §7 ya se
+  cumplen, y los huecos que de verdad importan son el 1 (sesión de una cuenta
+  desactivada) y el 2 (error al cancelar como admin), seguidos del 3 al 7.
+  Revisa si estás de acuerdo con las prioridades, con descartar la carrera de
+  IntegrityError y las rutas sin ?dia=, y con eliminar el código sin uso de
+  admin.py. Después pídeme los tests de uno en uno.
+
+> Acepto tus prioridades: añade los tests 1-8 y 11; descarto 9, 10 y 12 y estoy
+  de acuerdo con lo que no merece la pena cubrir. Empieza por
+  tests/integration/test_auth.py: añade el 1 (cuenta desactivada con la sesión
+  abierta, prioridad alta), el 5 (next interno válido) y el 11 (GET del
+  formulario de login y usuario con sesión que entra en /login, prioridad
+  baja), con el mismo estilo e ids descriptivos. No modifiques nada de app/ ni
+  otros archivos. No ejecutes comandos.
+
+  Searched for 2 patterns, read 2 files (ctrl+o to expand)
+
+● Ya tengo el estilo del archivo; conftest.py borra g._login_user en cada
+  petición, así que el test 1 probará cargar_usuario de verdad. Ahora añado los
+  tests. · summary
+
+● Update(tests\integration\test_auth.py)
+  ⎿  Added 7 lines
+      13  Prioridades (plan, §2): SEG-01 (login_required) y SEG-10 (cuent
+          a
+      14  desactivada) son de autorización, prioridad alta. El resto (log
+          in, logout,
+      15  redirección abierta y CSRF) son de prioridad media.
+      16 +                                                               
+      17 +Casos añadidos tras medir la cobertura (paso 5 del plan, §8):  
+      18 +- Cuenta desactivada con la sesión ya abierta (decisión 15): la
+         + sesión se                                                     
+      19 +  pierde en la siguiente petición. Prioridad alta.             
+      20 +- Login con un next interno válido: redirige a esa ruta. Priori
+         +dad media.                                                     
+      21 +- Formulario de login por GET y usuario con sesión que entra en
+         + /login.                                                       
+      22 +  Prioridad baja.                                              
+      23  """
+      24 
+      25  from urllib.parse import parse_qs, urlsplit
+
+● Update(tests\integration\test_auth.py)
+  ⎿  Added 24 lines
+      195 
+      196  @pytest.mark.media
+      197  @pytest.mark.parametrize(
+      198 +    "siguiente",                                              
+      199 +    [pytest.param(RUTA_MIS_RESERVAS, id="RF-01-next-interno-mi
+          +s-reservas")],                                                
+      200 +)                                                             
+      201 +def test_rf01_next_interno_redirige_a_la_ruta(client, socio, s
+          +iguiente):                                                    
+      202 +    """RF-01: con next a una ruta interna, tras el login redir
+          +ige a ella.                                                   
+      203 +                                                              
+      204 +    Es la otra cara de SEG-07: el filtro contra la redirección
+          + abierta no                                                   
+      205 +    debe bloquear las rutas propias de la aplicación.         
+      206 +    """                                                       
+      207 +    respuesta = client.post(                                  
+      208 +        RUTA_LOGIN,                                           
+      209 +        query_string={"next": siguiente},                     
+      210 +        data={"email": EMAIL_SOCIO, "password": PASSWORD_SOCIO
+          +},                                                            
+      211 +    )                                                         
+      212 +                                                              
+      213 +    assert respuesta.status_code == 302                       
+      214 +    destino = destino_de_redireccion(respuesta)               
+      215 +    assert destino.netloc in ("", "localhost")                
+      216 +    assert destino.path == siguiente                          
+      217 +    assert hay_sesion_iniciada(client)                        
+      218 +                                                              
+      219 +                                                              
+      220 +@pytest.mark.media                                            
+      221 +@pytest.mark.parametrize(                                     
+      222      "email",
+      223      [pytest.param("  ANA@Coworking.TEST ", id="SEG-08-mayuscul
+           as-y-espacios")],
+      224  )
+
+● Update(tests\integration\test_auth.py)
+  ⎿  Added 70 lines
+      280      assert not hay_sesion_iniciada(client)
+      281 
+      282 
+      283 +@pytest.mark.alta                                             
+      284 +@pytest.mark.parametrize(                                     
+      285 +    "ruta",                                                   
+      286 +    [                                                         
+      287 +        pytest.param(                                         
+      288 +            RUTA_LISTADO_SALAS,                               
+      289 +            id="dec15-sesion-abierta-cuenta-desactivada-listad
+          +o",                                                           
+      290 +        ),                                                    
+      291 +        pytest.param(                                         
+      292 +            RUTA_MIS_RESERVAS,                                
+      293 +            id="dec15-sesion-abierta-cuenta-desactivada-mis-re
+          +servas",                                                      
+      294 +        ),                                                    
+      295 +    ],                                                        
+      296 +)                                                             
+      297 +def test_dec15_cuenta_desactivada_con_sesion_abierta(app, clie
+          +nt, socio, ruta):                                             
+      298 +    """Decisión 15: desactivar una cuenta cierra también su se
+          +sión abierta.                                                 
+      299 +                                                              
+      300 +    El socio inicia sesión y después se desactiva su cuenta en
+          + la BD. En la                                                 
+      301 +    siguiente petición, cargar_usuario devuelve None y la ruta
+          + protegida                                                    
+      302 +    redirige al login, igual que sin sesión (SEG-01).         
+      303 +    """                                                       
+      304 +    login(client, EMAIL_SOCIO, PASSWORD_SOCIO)                
+      305 +    assert hay_sesion_iniciada(client)                        
+      306 +                                                              
+      307 +    socio.activo = False                                      
+      308 +    db.session.commit()                                       
+      309 +                                                              
+      310 +    respuesta = client.get(ruta)                              
+      311 +                                                              
+      312 +    assert es_redireccion_al_login(respuesta)                 
+      313 +    assert not hay_sesion_iniciada(client)                    
+      314 +                                                              
+      315 +                                                              
+      316  # ------------------------------------------------------------
+           ----------
+      317 +# RF-01: página de login (prioridad baja)                     
+      318 +# ------------------------------------------------------------
+          +----------                                                    
+      319 +                                                              
+      320 +                                                              
+      321 +@pytest.mark.baja                                             
+      322 +@pytest.mark.parametrize(                                     
+      323 +    "campos",                                                 
+      324 +    [pytest.param(("email", "password"), id="RF-01-get-formula
+          +rio-de-login")],                                              
+      325 +)                                                             
+      326 +def test_rf01_formulario_de_login(client, campos):            
+      327 +    """RF-01: sin sesión, GET /login muestra el formulario de 
+          +acceso."""                                                    
+      328 +    respuesta = client.get(RUTA_LOGIN)                        
+      329 +                                                              
+      330 +    assert respuesta.status_code == 200                       
+      331 +    pagina = respuesta.get_data(as_text=True)                 
+      332 +    assert "Iniciar sesión" in pagina                         
+      333 +    for campo in campos:                                      
+      334 +        assert f'name="{campo}"' in pagina                    
+      335 +                                                              
+      336 +                                                              
+      337 +@pytest.mark.baja                                             
+      338 +@pytest.mark.parametrize(                                     
+      339 +    "metodo",                                                 
+      340 +    [pytest.param("GET", id="RF-01-login-con-sesion-redirige-a
+          +l-listado")],                                                 
+      341 +)                                                             
+      342 +def test_rf01_login_con_sesion_redirige(client, socio, metodo)
+          +:                                                             
+      343 +    """RF-01: un usuario con sesión que entra en /login va al 
+          +listado."""                                                   
+      344 +    login(client, EMAIL_SOCIO, PASSWORD_SOCIO)                
+      345 +                                                              
+      346 +    respuesta = client.open(RUTA_LOGIN, method=metodo)        
+      347 +                                                              
+      348 +    assert respuesta.status_code == 302                       
+      349 +    assert destino_de_redireccion(respuesta).path == RUTA_LIST
+          +ADO_SALAS                                                     
+      350 +    assert hay_sesion_iniciada(client)                        
+      351 +                                                              
+      352 +                                                              
+      353 +# ------------------------------------------------------------
+          +----------                                                    
+      354  # SEG-11: CSRF activado (prioridad media)
+      355  # ------------------------------------------------------------
+           ----------
+      356 
+
+● Update(tests\integration\test_auth.py)
+  ⎿  Added 1 line, removed 1 line
+      294          ),
+      295      ],
+      296  )
+      297 -def test_dec15_cuenta_desactivada_con_sesion_abierta(app, clie
+          -nt, socio, ruta):                                             
+      297 +def test_dec15_cuenta_desactivada_con_sesion_abierta(client, s
+          +ocio, ruta):                                                  
+      298      """Decisión 15: desactivar una cuenta cierra también su se
+           sión abierta.
+      299 
+      300      El socio inicia sesión y después se desactiva su cuenta en
+            la BD. En la
+
+● He añadido los tests 1, 5 y 11 a test_auth.py
+  (tests/integration/test_auth.py). No los he ejecutado. No he tocado nada de
+  app/ ni otros archivos.
+
+  Tests nuevos:
+  - Test 1, prioridad alta: test_dec15_cuenta_desactivada_con_sesion_abierta,
+    con dos ids (dec15-sesion-abierta-cuenta-desactivada-listado y
+    ...-mis-reservas). El socio inicia sesión y después se pone socio.activo =
+    False en la BD. La siguiente petición a una ruta protegida debe redirigir
+    con un 302 al login, y la sesión debe quedar cerrada. Prueba el código de
+    models.py:192-193 (app/models.py#L192-L193).
+  - Test 5, prioridad media: test_rf01_next_interno_redirige_a_la_ruta, con el
+    id RF-01-next-interno-mis-reservas. Hace login con
+    next=/reservas/mis-reservas y espera un 302 a esa ruta, sin dominio externo.
+    Lo he colocado justo después de SEG-07.
+  - Test 11, prioridad baja: son dos tests en una sección nueva, "RF-01: página
+    de login".
+    - test_rf01_formulario_de_login: GET /login sin sesión devuelve 200 con
+      "Iniciar sesión" y los campos email y password.
+    - test_rf01_login_con_sesion_redirige: con la sesión abierta, /login
+      redirige con un 302 al listado de salas.
+
+  También he añadido al docstring del módulo una nota sobre estos casos.
+
+  Una cosa que tienes que decidir: el plan no tiene ID para estos casos, así que
+  he usado ids descriptivos (dec15-…, RF-01-…) en vez de inventar un SEG-14. Si
+  quieres que aparezcan en §5.11 y §6.2 de plan_pruebas.md
+  (docs/plan_pruebas.md), pídemelo en una petición aparte.
+
+  ---
+
+  Resumen: he añadido cuatro funciones de test, cinco casos en total, solo en
+  tests/integration/test_auth.py. Para comprobarlas, ejecuta pytest
+  tests/integration/test_auth.py -v. Después confirma con --cov=app --cov-branch
+  que ya no faltan models.py:193 (app/models.py#L193), auth.py:35
+  (app/blueprints/auth.py#L35), auth.py:38->56 (app/blueprints/auth.py#L38) ni
+  auth.py:53 (app/blueprints/auth.py#L53).
+
+> Mantén los ids descriptivos; el plan lo actualizaremos al final en una
+  petición aparte.
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas> pytest
+  tests/integration/test_auth.py -v | Tee-Object
+  docs\evidencias_act2\pytest_T5-2.txt
+  ============================= test session starts
+  =============================
+  platform win32 -- Python 3.14.8, pytest-9.0.3, pluggy-1.7.0 --
+  F:\UNIR\GCDS_IA\reservasalas\.venv\Scripts\python.exe
+  cachedir: .pytest_cache
+  rootdir: F:\UNIR\GCDS_IA\reservasalas
+  configfile: pytest.ini
+  plugins: cov-7.1.0, playwright-0.10.0
+  collecting ... collected 15 items
+
+  tests/integration/test_auth.py::test_seg01_ruta_protegida_sin_sesion[SEG-01-l
+  istado-de-salas] PASSED [  6%]
+  tests/integration/test_auth.py::test_seg01_ruta_protegida_sin_sesion[SEG-01-m
+  is-reservas] PASSED [ 13%]
+  tests/integration/test_auth.py::test_seg03_logout_solo_por_post[SEG-03-get-lo
+  gout] PASSED [ 20%]
+  tests/integration/test_auth.py::test_seg04_logout_cierra_la_sesion[SEG-04-pos
+  t-logout] PASSED [ 26%]
+  tests/integration/test_auth.py::test_seg07_next_externo_no_redirige_fuera[SEG
+  -07-next-web-externa] PASSED [ 33%]
+  tests/integration/test_auth.py::test_rf01_next_interno_redirige_a_la_ruta[RF-
+  01-next-interno-mis-reservas] PASSED [ 40%]
+  tests/integration/test_auth.py::test_seg08_email_sin_distinguir_mayusculas[SE
+  G-08-mayusculas-y-espacios] PASSED [ 46%]
+  tests/integration/test_auth.py::test_seg09_credenciales_incorrectas[SEG-09-pa
+  ssword-incorrecta] PASSED [ 53%]
+  tests/integration/test_auth.py::test_seg09_credenciales_incorrectas[SEG-09-em
+  ail-inexistente] PASSED [ 60%]
+  tests/integration/test_auth.py::test_seg10_cuenta_desactivada[SEG-10-cuenta-d
+  esactivada] PASSED [ 66%]
+  tests/integration/test_auth.py::test_dec15_cuenta_desactivada_con_sesion_abie
+  rta[dec15-sesion-abierta-cuenta-desactivada-listado] PASSED [ 73%]
+  tests/integration/test_auth.py::test_dec15_cuenta_desactivada_con_sesion_abie
+  rta[dec15-sesion-abierta-cuenta-desactivada-mis-reservas] PASSED [ 80%]
+  tests/integration/test_auth.py::test_rf01_formulario_de_login[RF-01-get-formu
+  lario-de-login] PASSED [ 86%]
+  tests/integration/test_auth.py::test_rf01_login_con_sesion_redirige[RF-01-log
+  in-con-sesion-redirige-al-listado] PASSED [ 93%]
+  tests/integration/test_auth.py::test_seg11_post_sin_token_csrf[SEG-11-login-s
+  in-token] PASSED [100%]
+
+  ============================= 15 passed in 2.85s
+  ==============================
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas>
+
+  Recalled 1 memory, wrote 2 memories · 1 failed (ctrl+o to expand)
+
+● Pasan los 15 tests de test_auth.py (tests/integration/test_auth.py): los 10
+  que ya había y los 5 nuevos. Así que el código cumple la decisión 15 con la
+  sesión ya abierta, redirige bien con un next interno y muestra la página de
+  login. No ha hecho falta corregir nada. La salida ha quedado guardada en
+  docs/evidencias_act2/pytest_T5-2.txt.
+
+  Mantendré los ids descriptivos y he anotado en mi memoria del proyecto que
+  plan_pruebas.md (docs/plan_pruebas.md) se actualiza al final, en una petición
+  aparte.
+
+  Esta ejecución no medía la cobertura. Puedes comprobar que ya no faltan esas
+  líneas cuando ejecutes la suite completa con --cov-branch.
+
+  Quedan estos tests aprobados, por si quieres seguir:
+  - test_admin.py (tests/integration/test_admin.py): el 2 (error al cancelar
+    como admin, prioridad alta), el 3 (precarga del equipamiento al editar), el
+    4 (nombre repetido en la edición y guardar sin cambiar el propio nombre), el
+    6 (cancelar sin filtro de sala) y el 8 (?dia= y sala_id no válidos en el
+    listado).
+  - test_reservas.py (tests/integration/test_reservas.py): el 7 (formulario de
+    reserva con errores de formato).
+
+  ---
+
+  Resumen: no he cambiado ningún archivo del proyecto, solo mi memoria (la
+  decisión sobre los ids). Te propongo seguir con test_admin.py empezando por el
+  test 2. Dime si lo hacemos en una sola petición o por partes.
+
+> Ahora añade en tests/integration/test_admin.py el 2 (alta), el 3, el 4 (a y
+  b), el 6 (como segundo pytest.param) y el 8 (baja). No modifiques nada de
+  app/ ni otros archivos. No ejecutes comandos.
+
+  Searched for 4 patterns, read 3 files (ctrl+o to expand)
+
+● Ya tengo lo que necesito: los mensajes del servicio, cómo se pintan las
+  casillas de SalaForm y la fixture equipamientos (sala_pequena solo tiene el
+  Proyector). Edito el archivo.
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 12 lines
+      21  admin se inserta con crear_reserva_bd a datetime.now() + 12 h:
+          siempre es
+      22  futura y está a menos de 24 h, lo que demuestra que el admin no
+           tiene el
+      23  límite de RN-07.
+      24 +                                                               
+      25 +Casos añadidos tras medir la cobertura (paso 5 del plan, §8):  
+      26 +- El admin intenta cancelar una reserva terminada o ya cancelad
+         +a: se ve el                                                    
+      27 +  mensaje del servicio y la reserva no cambia (RN-07, decisión 
+         +9).                                                            
+      28 +  Prioridad alta.                                              
+      29 +- La edición precarga las casillas de equipamiento de la sala; 
+         +nombre                                                         
+      30 +  repetido al editar y guardar conservando el propio nombre (RF
+         +-08,                                                           
+      31 +  FRM-07); cancelación del admin sin filtro de sala (RF-10). Pr
+         +ioridad                                                        
+      32 +  media.                                                       
+      33 +- Filtro del listado no válido (?dia= o sala_id): aviso y valor
+         + por                                                           
+      34 +  defecto (RF-10, decisión 21). Prioridad baja.                
+      35  """
+      36 
+      37 +import re                                                      
+      38  from datetime import datetime, time, timedelta
+      39  from urllib.parse import parse_qs, urlsplit
+      40 
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 1 line
+      46      EMAIL_ADMIN,
+      47      EMAIL_SOCIO,
+      48      NOMBRE_SALA,
+      49 +    NOMBRE_SALA_PEQUENA,                                       
+      50      PASSWORD_ADMIN,
+      51      PASSWORD_SOCIO,
+      52      crear_reserva_bd,
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 5 lines
+      68 
+      69  MSG_NOMBRE_REPETIDO = "Ya existe una sala con ese nombre."
+      70  MSG_SALA_NO_DISPONIBLE = "La sala no está disponible"
+      71 +MSG_RESERVA_TERMINADA = "No se puede cancelar una reserva que y
+         +a ha terminado"                                                
+      72 +MSG_RESERVA_YA_CANCELADA = "La reserva ya está cancelada"      
+      73 +MSG_CANCELADA_OK = "Reserva cancelada correctamente."          
+      74 +MSG_FECHA_NO_VALIDA = "La fecha no es válida; se muestra el día
+         + de hoy."                                                      
+      75 +MSG_SALA_NO_EXISTE = "La sala indicada no existe; se muestran t
+         +odas."                                                         
+      76 
+      77  # SEG-13 (plan, §5.11.1).
+      78  # tojson convierte cada comilla simple en una barra invertida s
+          eguida de
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 17 lines
+      154      }
+      155 
+      156 
+      157 +def casillas_de_equipamiento(pagina):                         
+      158 +    """Devuelve {id de equipamiento: marcada} de las casillas 
+          +del formulario.                                               
+      159 +                                                              
+      160 +    Busca las etiquetas <input> con name="equipamientos" y com
+          +prueba si                                                     
+      161 +    llevan el atributo checked.                               
+      162 +    """                                                       
+      163 +    casillas = {}                                             
+      164 +    for etiqueta in re.findall(r"<input[^>]*>", pagina):      
+      165 +        if 'name="equipamientos"' not in etiqueta:            
+      166 +            continue                                          
+      167 +        valor = re.search(r'value="([^"]*)"', etiqueta)       
+      168 +        casillas[int(valor.group(1))] = (                     
+      169 +            re.search(r"\schecked\b", etiqueta) is not None   
+      170 +        )                                                     
+      171 +    return casillas                                           
+      172 +                                                              
+      173 +                                                              
+      174  def datos_reserva(dia, hora_inicio, hora_fin, motivo="Reunión 
+           de equipo"):
+      175      """Datos del formulario de alta de reservas ("HH:MM")."""
+      176      return {
+
+● Ahora los tests del 3 y del 4, a continuación de FRM-07:
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 94 lines
+      445      assert len(todas_las_salas()) == 1
+      446 
+      447 
+      448 +@pytest.mark.media                                            
+      449 +@pytest.mark.parametrize(                                     
+      450 +    ("con_equipamiento", "sin_equipamiento"),                 
+      451 +    [                                                         
+      452 +        pytest.param(                                         
+      453 +            ["Proyector"], ["Pizarra"],                       
+      454 +            id="RF-08-editar-precarga-equipamiento",          
+      455 +        ),                                                    
+      456 +    ],                                                        
+      457 +)                                                             
+      458 +def test_rf08_editar_precarga_equipamiento(                   
+      459 +    client, admin, sala_pequena, equipamientos,               
+      460 +    con_equipamiento, sin_equipamiento,                       
+      461 +):                                                            
+      462 +    """RF-08: al abrir la edición, las casillas reflejan el eq
+          +uipamiento.                                                   
+      463 +                                                              
+      464 +    sala_pequena solo tiene Proyector (fixture equipamientos).
+          + Si la                                                        
+      465 +    precarga fallara, las casillas saldrían sin marcar y, al g
+          +uardar sin                                                    
+      466 +    tocarlas, la sala perdería su equipamiento.               
+      467 +    """                                                       
+      468 +    sala_id = sala_pequena.id                                 
+      469 +    ids_con = [equipamientos[nombre].id for nombre in con_equi
+          +pamiento]                                                     
+      470 +    ids_sin = [equipamientos[nombre].id for nombre in sin_equi
+          +pamiento]                                                     
+      471 +    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)                
+      472 +                                                              
+      473 +    respuesta = client.get(ruta_editar_sala(sala_id))         
+      474 +                                                              
+      475 +    assert respuesta.status_code == 200                       
+      476 +    casillas = casillas_de_equipamiento(respuesta.get_data(as_
+          +text=True))                                                   
+      477 +    for equipamiento_id in ids_con:                           
+      478 +        assert casillas[equipamiento_id] is True              
+      479 +    for equipamiento_id in ids_sin:                           
+      480 +        assert casillas[equipamiento_id] is False             
+      481 +                                                              
+      482 +                                                              
+      483 +@pytest.mark.media                                            
+      484 +@pytest.mark.parametrize(                                     
+      485 +    "nombre_repetido",                                        
+      486 +    [                                                         
+      487 +        pytest.param(                                         
+      488 +            NOMBRE_SALA_PEQUENA.swapcase(),                   
+      489 +            id="FRM-07-editar-con-nombre-de-otra-sala",       
+      490 +        ),                                                    
+      491 +    ],                                                        
+      492 +)                                                             
+      493 +def test_frm07_editar_con_nombre_de_otra_sala(                
+      494 +    client, admin, sala, sala_pequena, nombre_repetido        
+      495 +):                                                            
+      496 +    """FRM-07 al editar: no se puede usar el nombre de otra sa
+          +la.                                                           
+      497 +                                                              
+      498 +    Se vuelve a mostrar el formulario con el error y la sala c
+          +onserva su                                                    
+      499 +    nombre.                                                   
+      500 +    """                                                       
+      501 +    sala_id = sala.id                                         
+      502 +    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)                
+      503 +                                                              
+      504 +    respuesta = client.post(                                  
+      505 +        ruta_editar_sala(sala_id), data=datos_sala(nombre_repe
+          +tido, 4)                                                      
+      506 +    )                                                         
+      507 +                                                              
+      508 +    assert respuesta.status_code == 200                       
+      509 +    assert MSG_NOMBRE_REPETIDO in respuesta.get_data(as_text=T
+          +rue)                                                          
+      510 +    assert leer_sala(sala_id).nombre == NOMBRE_SALA           
+      511 +                                                              
+      512 +                                                              
+      513 +@pytest.mark.media                                            
+      514 +@pytest.mark.parametrize(                                     
+      515 +    ("nombre", "aforo"),                                      
+      516 +    [                                                         
+      517 +        pytest.param(                                         
+      518 +            NOMBRE_SALA, 8, id="FRM-07-editar-conservando-su-p
+          +ropio-nombre"                                                 
+      519 +        ),                                                    
+      520 +    ],                                                        
+      521 +)                                                             
+      522 +def test_frm07_editar_conservando_su_nombre(client, admin, sal
+          +a, nombre, aforo):                                            
+      523 +    """FRM-07 al editar: conservar el propio nombre no cuenta 
+          +como repetido.                                                
+      524 +                                                              
+      525 +    La sala que se edita se excluye de la búsqueda de nombres 
+          +repetidos, así                                                
+      526 +    que se guarda el cambio de aforo.                         
+      527 +    """                                                       
+      528 +    sala_id = sala.id                                         
+      529 +    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)                
+      530 +                                                              
+      531 +    respuesta = client.post(                                  
+      532 +        ruta_editar_sala(sala_id), data=datos_sala(nombre, afo
+          +ro)                                                           
+      533 +    )                                                         
+      534 +                                                              
+      535 +    assert respuesta.status_code == 302                       
+      536 +    assert destino_de_redireccion(respuesta).path == RUTA_ADMI
+          +N_SALAS                                                       
+      537 +    editada = leer_sala(sala_id)                              
+      538 +    assert editada.nombre == nombre                           
+      539 +    assert editada.aforo == aforo                             
+      540 +                                                              
+      541 +                                                              
+      542  # ------------------------------------------------------------
+           ----------
+      543  # RF-10: listado y cancelación de reservas por el admin (prior
+           idad media)
+      544  # ------------------------------------------------------------
+           ----------
+
+● Ahora el 6, como segundo pytest.param del test de cancelación existente, y a
+  continuación el 2 y el 8:
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 125 lines, removed 11 lines
+      601 
+      602  @pytest.mark.media
+      603  @pytest.mark.parametrize(
+      604 -    "horas_hasta_el_inicio",                                  
+      605 -    [pytest.param(12, id="RF-10-admin-cancela-a-menos-de-24h")
+          -],                                                            
+      604 +    ("horas_hasta_el_inicio", "con_filtro_sala"),             
+      605 +    [                                                         
+      606 +        pytest.param(12, True, id="RF-10-admin-cancela-a-menos
+          +-de-24h"),                                                    
+      607 +        pytest.param(                                         
+      608 +            12, False, id="RF-10-admin-cancela-sin-filtro-de-s
+          +ala"                                                          
+      609 +        ),                                                    
+      610 +    ],                                                        
+      611  )
+      612  def test_rf10_cancelacion_por_el_admin(
+      608 -    client, socio, admin, sala, horas_hasta_el_inicio         
+      613 +    client, socio, admin, sala, horas_hasta_el_inicio, con_fil
+          +tro_sala                                                      
+      614  ):
+      615      """RF-10: el admin cancela una reserva ajena a menos de 24
+            h.
+      616 
+      612 -    Vuelve al listado conservando el filtro (dia y sala_id) y 
+          -la reserva                                                    
+      613 -    queda cancelada por el admin, sin borrarse.               
+      617 +    Vuelve al listado conservando el filtro: dia siempre y sal
+          +a_id solo si                                                  
+      618 +    se filtraba por sala (decisión 21, el filtro de sala es op
+          +cional). La                                                   
+      619 +    reserva queda cancelada por el admin, sin borrarse.       
+      620      """
+      621      inicio = datetime.now().replace(second=0, microsecond=0) +
+            timedelta(
+      622          hours=horas_hasta_el_inicio
+     ...
+      626      )
+      627      reserva_id, sala_id, admin_id = reserva.id, sala.id, admin
+           .id
+      628      dia_filtro = inicio.date().isoformat()
+      629 +    filtro = {"dia": dia_filtro}                              
+      630 +    if con_filtro_sala:                                       
+      631 +        filtro["sala_id"] = str(sala_id)                      
+      632      login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+      633 
+      625 -    respuesta = client.post(                                  
+      626 -        ruta_cancelar_reserva_admin(reserva_id),              
+      627 -        data={"dia": dia_filtro, "sala_id": str(sala_id)},    
+      628 -    )                                                         
+      634 +    respuesta = client.post(ruta_cancelar_reserva_admin(reserv
+          +a_id), data=filtro)                                           
+      635 
+      636      assert respuesta.status_code == 302
+      637      destino = destino_de_redireccion(respuesta)
+      638      assert destino.path == RUTA_ADMIN_RESERVAS
+      639      assert parse_qs(destino.query) == {
+      634 -        "dia": [dia_filtro],                                  
+      635 -        "sala_id": [str(sala_id)],                            
+      640 +        clave: [valor] for clave, valor in filtro.items()     
+      641      }
+      642      cancelada = leer_reserva(reserva_id)
+      643      assert cancelada is not None
+      644      assert cancelada.estado == ESTADO_CANCELADA
+      645      assert cancelada.cancelada_por_id == admin_id
+      646 +                                                              
+      647 +                                                              
+      648 +@pytest.mark.alta                                             
+      649 +@pytest.mark.parametrize(                                     
+      650 +    ("horas_hasta_el_inicio", "estado", "mensaje"),           
+      651 +    [                                                         
+      652 +        pytest.param(                                         
+      653 +            -2, ESTADO_ACTIVA, MSG_RESERVA_TERMINADA,         
+      654 +            id="RF-10-admin-no-cancela-reserva-terminada",    
+      655 +        ),                                                    
+      656 +        pytest.param(                                         
+      657 +            48, ESTADO_CANCELADA, MSG_RESERVA_YA_CANCELADA,   
+      658 +            id="RF-10-admin-no-cancela-reserva-ya-cancelada", 
+      659 +        ),                                                    
+      660 +    ],                                                        
+      661 +)                                                             
+      662 +def test_rf10_cancelacion_rechazada_por_el_admin(             
+      663 +    client, socio, admin, sala, horas_hasta_el_inicio, estado,
+          + mensaje                                                      
+      664 +):                                                            
+      665 +    """RF-10 y decisión 9: el admin no cancela reservas termin
+          +adas ni ya                                                    
+      666 +    canceladas.                                               
+      667 +                                                              
+      668 +    La reserva dura 1 h: con inicio hace 2 h ya ha terminado. 
+          +La ruta                                                       
+      669 +    vuelve al listado, muestra el mensaje del servicio (se sig
+          +ue la                                                         
+      670 +    redirección para ver el flash) y la reserva no cambia.    
+      671 +    """                                                       
+      672 +    inicio = datetime.now().replace(second=0, microsecond=0) +
+          + timedelta(                                                   
+      673 +        hours=horas_hasta_el_inicio                           
+      674 +    )                                                         
+      675 +    ya_cancelada = estado == ESTADO_CANCELADA                 
+      676 +    reserva = crear_reserva_bd(                               
+      677 +        socio, sala, inicio, inicio + timedelta(hours=1),     
+      678 +        estado=estado,                                        
+      679 +        cancelada_en=datetime.now() if ya_cancelada else None,
+      680 +        cancelada_por=socio if ya_cancelada else None,        
+      681 +    )                                                         
+      682 +    reserva_id = reserva.id                                   
+      683 +    cancelada_por_id = socio.id if ya_cancelada else None     
+      684 +    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)                
+      685 +                                                              
+      686 +    respuesta = client.post(                                  
+      687 +        ruta_cancelar_reserva_admin(reserva_id),              
+      688 +        data={"dia": inicio.date().isoformat()},              
+      689 +        follow_redirects=True,                                
+      690 +    )                                                         
+      691 +                                                              
+      692 +    assert respuesta.status_code == 200                       
+      693 +    pagina = respuesta.get_data(as_text=True)                 
+      694 +    assert mensaje in pagina                                  
+      695 +    assert MSG_CANCELADA_OK not in pagina                     
+      696 +    sin_cambios = leer_reserva(reserva_id)                    
+      697 +    assert sin_cambios.estado == estado                       
+      698 +    assert sin_cambios.cancelada_por_id == cancelada_por_id   
+      699 +                                                              
+      700 +                                                              
+      701 +@pytest.mark.baja                                             
+      702 +@pytest.mark.parametrize(                                     
+      703 +    "dia_texto",                                              
+      704 +    [pytest.param("no-es-fecha", id="RF-10-listado-dia-no-vali
+          +do")],                                                        
+      705 +)                                                             
+      706 +def test_rf10_listado_dia_no_valido(client, admin, dia_texto):
+      707 +    """RF-10: con ?dia= no válido, el listado avisa y muestra 
+          +el día de hoy.                                                
+      708 +                                                              
+      709 +    Solo se comprueba el aviso, para no depender de la fecha d
+          +e hoy                                                         
+      710 +    (plan, §4.3).                                             
+      711 +    """                                                       
+      712 +    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)                
+      713 +                                                              
+      714 +    respuesta = client.get(RUTA_ADMIN_RESERVAS, query_string={
+          +"dia": dia_texto})                                            
+      715 +                                                              
+      716 +    assert respuesta.status_code == 200                       
+      717 +    assert MSG_FECHA_NO_VALIDA in respuesta.get_data(as_text=T
+          +rue)                                                          
+      718 +                                                              
+      719 +                                                              
+      720 +@pytest.mark.baja                                             
+      721 +@pytest.mark.parametrize(                                     
+      722 +    "sala_id_texto",                                          
+      723 +    [                                                         
+      724 +        pytest.param("abc", id="RF-10-listado-sala-id-no-numer
+          +ico"),                                                        
+      725 +        pytest.param("9999", id="RF-10-listado-sala-inexistent
+          +e"),                                                          
+      726 +    ],                                                        
+      727 +)                                                             
+      728 +def test_rf10_listado_sala_no_valida(                         
+      729 +    client, socio, admin, sala, sala_pequena, sala_id_texto   
+      730 +):                                                            
+      731 +    """RF-10: con un sala_id no válido, el listado avisa y no 
+          +filtra por sala.                                              
+      732 +                                                              
+      733 +    El día va explícito; se ven las reservas de las dos salas.
+      734 +    """                                                       
+      735 +    dia = proximo_dia_semana(MARTES)                          
+      736 +    crear_reserva_bd(                                         
+      737 +        socio, sala, en(dia, 10), en(dia, 11), motivo="Motivo 
+          +sala mediana"                                                 
+      738 +    )                                                         
+      739 +    crear_reserva_bd(                                         
+      740 +        socio, sala_pequena, en(dia, 12), en(dia, 13),        
+      741 +        motivo="Motivo sala pequeña",                         
+      742 +    )                                                         
+      743 +    login(client, EMAIL_ADMIN, PASSWORD_ADMIN)                
+      744 +                                                              
+      745 +    respuesta = client.get(                                   
+      746 +        RUTA_ADMIN_RESERVAS,                                  
+      747 +        query_string={"dia": dia.isoformat(), "sala_id": sala_
+          +id_texto},                                                    
+      748 +    )                                                         
+      749 +                                                              
+      750 +    assert respuesta.status_code == 200                       
+      751 +    pagina = respuesta.get_data(as_text=True)                 
+      752 +    assert MSG_SALA_NO_EXISTE in pagina                       
+      753 +    assert "Motivo sala mediana" in pagina                    
+      754 +    assert "Motivo sala pequeña" in pagina                    
+● Hay tres líneas que pasan de 79 caracteres (PEP 8). Las ajusto:
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 3 lines, removed 1 line
+      631          filtro["sala_id"] = str(sala_id)
+      632      login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+      633 
+      634 -    respuesta = client.post(ruta_cancelar_reserva_admin(reserv
+          -a_id), data=filtro)                                           
+      634 +    respuesta = client.post(                                  
+      635 +        ruta_cancelar_reserva_admin(reserva_id), data=filtro  
+      636 +    )                                                         
+      637 
+      638      assert respuesta.status_code == 302
+      639      destino = destino_de_redireccion(respuesta)
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 3 lines, removed 1 line
+      713      """
+      714      login(client, EMAIL_ADMIN, PASSWORD_ADMIN)
+      715 
+      716 -    respuesta = client.get(RUTA_ADMIN_RESERVAS, query_string={
+          -"dia": dia_texto})                                            
+      716 +    respuesta = client.get(                                   
+      717 +        RUTA_ADMIN_RESERVAS, query_string={"dia": dia_texto}  
+      718 +    )                                                         
+      719 
+      720      assert respuesta.status_code == 200
+      721      assert MSG_FECHA_NO_VALIDA in respuesta.get_data(as_text=T
+           rue)
+
+● Update(tests\integration\test_admin.py)
+  ⎿  Added 3 lines, removed 1 line
+      519          ),
+      520      ],
+      521  )
+      522 -def test_frm07_editar_conservando_su_nombre(client, admin, sal
+          -a, nombre, aforo):                                            
+      522 +def test_frm07_editar_conservando_su_nombre(                  
+      523 +    client, admin, sala, nombre, aforo                        
+      524 +):                                                            
+      525      """FRM-07 al editar: conservar el propio nombre no cuenta 
+           como repetido.
+      526 
+      527      La sala que se edita se excluye de la búsqueda de nombres
+           repetidos, así
+
+● He añadido a test_admin.py (tests/integration/test_admin.py) los tests 2, 3,
+  4a, 4b, 6 y 8. No los he ejecutado y no he tocado app/ ni otros archivos.
+
+  Caso: 2
+  Test e ids: test_rf10_cancelacion_rechazada_por_el_admin
+    (RF-10-admin-no-cancela-reserva-terminada y
+    RF-10-admin-no-cancela-reserva-ya-cancelada)
+  Prioridad: alta
+  Qué comprueba: Al cancelar una reserva que ya terminó o que ya estaba
+    cancelada, la página (siguiendo la redirección) muestra el mensaje del
+    servicio y no "Reserva cancelada correctamente.". Además, el estado de la
+    reserva y quién la canceló no cambian
+  ────────────────────────────────────────
+  Caso: 3
+  Test e ids: test_rf08_editar_precarga_equipamiento
+    (RF-08-editar-precarga-equipamiento)
+  Prioridad: media
+  Qué comprueba: Al abrir la edición de sala_pequena, la casilla del Proyector
+    sale marcada y la de la Pizarra no
+  ────────────────────────────────────────
+  Caso: 4a
+  Test e ids: test_frm07_editar_con_nombre_de_otra_sala
+    (FRM-07-editar-con-nombre-de-otra-sala)
+  Prioridad: media
+  Qué comprueba: Al renombrar una sala con el nombre de otra, escrito con
+    otras mayúsculas, la respuesta es 200, aparece el error y la sala conserva
+    su nombre
+  ────────────────────────────────────────
+  Caso: 4b
+  Test e ids: test_frm07_editar_conservando_su_nombre
+    (FRM-07-editar-conservando-su-propio-nombre)
+  Prioridad: media
+  Qué comprueba: Si se guarda con el mismo nombre y otro aforo, la respuesta
+    es 302 y el aforo cambia
+  ────────────────────────────────────────
+  Caso: 6
+  Test e ids: Un pytest.param nuevo en test_rf10_cancelacion_por_el_admin
+    (RF-10-admin-cancela-sin-filtro-de-sala)
+  Prioridad: media
+  Qué comprueba: Sin sala_id, la redirección lleva solo dia
+  ────────────────────────────────────────
+  Caso: 8
+  Test e ids: test_rf10_listado_dia_no_valido y
+    test_rf10_listado_sala_no_valida (sala-id-no-numerico y sala-inexistente)
+  Prioridad: baja
+  Qué comprueba: Aparece el aviso. Con una sala no válida, se ven las reservas
+    de las dos salas
+
+  Cambios que conviene revisar:
+  - Test 6: el parámetro nuevo con_filtro_sala ha cambiado la firma de
+    test_rf10_cancelacion_por_el_admin. Ahora la query esperada se construye a
+    partir del filtro que se envía. El caso que ya existía hace lo mismo que
+    antes y conserva su id.
+  - Función auxiliar nueva: casillas_de_equipamiento(pagina). Usa expresiones
+    regulares para leer qué casillas llevan checked, así que he añadido import
+    re.
+  - Constantes nuevas: los cinco mensajes esperados, copiados del código de
+    app/, y el import de NOMBRE_SALA_PEQUENA desde conftest.
+  - Docstring del módulo: he añadido una nota sobre estos casos.
+
+  ---
+
+  Resumen: son 6 funciones de test nuevas o ampliadas, con 9 casos más, solo en
+  test_admin.py. Para probarlas, ejecuta pytest tests/integration/test_admin.py
+  -v. Fíjate sobre todo en el test 3: si alguna versión de WTForms escribe el
+  atributo checked de otra forma, fallaría por la expresión regular y no por la
+  aplicación. Solo queda el test 7, en test_reservas.py.
+
+> (.venv) PS F:\UNIR\GCDS_IA\reservasalas> pytest
+  tests/integration/test_admin.py -v | Tee-Object
+  docs\evidencias_act2\pytest_T5-3.txt
+  ============================= test session starts
+  =============================
+  platform win32 -- Python 3.14.8, pytest-9.0.3, pluggy-1.7.0 --
+  F:\UNIR\GCDS_IA\reservasalas\.venv\Scripts\python.exe
+  cachedir: .pytest_cache
+  rootdir: F:\UNIR\GCDS_IA\reservasalas
+  configfile: pytest.ini
+  plugins: cov-7.1.0, playwright-0.10.0
+  collecting ... collected 27 items
+
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  get-salas] PASSED [  3%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  get-nueva-sala] PASSED [  7%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  get-editar-sala] PASSED [ 11%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  get-reservas] PASSED [ 14%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-nueva-sala] PASSED [ 18%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-editar-sala] PASSED [ 22%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-desactivar-sala] PASSED [ 25%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-reactivar-sala] PASSED [ 29%]
+  tests/integration/test_admin.py::test_seg02_socio_recibe_403_en_admin[SEG-02-
+  post-cancelar-reserva] PASSED [ 33%]
+  tests/integration/test_admin.py::test_seg13_regresion_xss_en_confirm[SEG-13-x
+  ss-confirm-salas] PASSED [ 37%]
+  tests/integration/test_admin.py::test_rn08_02_desactivar_mantiene_reservas[RN
+  08-02-desactivar-mantiene-reservas] PASSED [ 40%]
+  tests/integration/test_admin.py::test_rn08_03_reactivar_y_reservar[RN08-03-re
+  activar-y-reservar] PASSED [ 44%]
+  tests/integration/test_admin.py::test_rf08_alta_de_sala[RF-08-alta-de-sala]
+  PASSED [ 48%]
+  tests/integration/test_admin.py::test_rf08_edicion_de_sala[RF-08-edicion-de-s
+  ala] PASSED [ 51%]
+  tests/integration/test_admin.py::test_frm07_nombre_repetido[FRM-07-nombre-con
+  -otras-mayusculas] PASSED [ 55%]
+  tests/integration/test_admin.py::test_rf08_editar_precarga_equipamiento[RF-08
+  -editar-precarga-equipamiento] PASSED [ 59%]
+  tests/integration/test_admin.py::test_frm07_editar_con_nombre_de_otra_sala[FR
+  M-07-editar-con-nombre-de-otra-sala] PASSED [ 62%]
+  tests/integration/test_admin.py::test_frm07_editar_conservando_su_nombre[FRM-
+  07-editar-conservando-su-propio-nombre] PASSED [ 66%]
+  tests/integration/test_admin.py::test_rf10_listado_con_filtro[RF-10-filtro-po
+  r-dia] PASSED [ 70%]
+  tests/integration/test_admin.py::test_rf10_listado_con_filtro[RF-10-filtro-po
+  r-dia-y-sala] PASSED [ 74%]
+  tests/integration/test_admin.py::test_rf10_cancelacion_por_el_admin[RF-10-adm
+  in-cancela-a-menos-de-24h] PASSED [ 77%]
+  tests/integration/test_admin.py::test_rf10_cancelacion_por_el_admin[RF-10-adm
+  in-cancela-sin-filtro-de-sala] PASSED [ 81%]
+  tests/integration/test_admin.py::test_rf10_cancelacion_rechazada_por_el_admin
+  [RF-10-admin-no-cancela-reserva-terminada] PASSED [ 85%]
+  tests/integration/test_admin.py::test_rf10_cancelacion_rechazada_por_el_admin
+  [RF-10-admin-no-cancela-reserva-ya-cancelada] PASSED [ 88%]
+  tests/integration/test_admin.py::test_rf10_listado_dia_no_valido[RF-10-listad
+  o-dia-no-valido] PASSED [ 92%]
+  tests/integration/test_admin.py::test_rf10_listado_sala_no_valida[RF-10-lista
+  do-sala-id-no-numerico] PASSED [ 96%]
+  tests/integration/test_admin.py::test_rf10_listado_sala_no_valida[RF-10-lista
+  do-sala-inexistente] PASSED [100%]
+
+  ============================= 27 passed in 8.48s
+  ==============================
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas>
+
+● Pasan los 27 tests de test_admin.py (tests/integration/test_admin.py): los 18
+  que ya había y los 9 nuevos. La salida ha quedado guardada en
+  docs/evidencias_act2/pytest_T5-3.txt. No ha hecho falta corregir nada ni en
+  los tests ni en la aplicación.
+
+  - Test 3 (precarga del equipamiento): el riesgo que comenté con WTForms no se
+    ha dado. El test comprueba algo de verdad: si no encontrara la casilla de un
+    equipamiento, fallaría con KeyError. No puede pasar sin haber leído el
+    HTML.
+  - Test 2: confirma por la ruta lo que RN07-10 ya probaba en las unitarias. El
+    admin no puede cancelar una reserva terminada ni una ya cancelada, ve el
+    mensaje y la reserva no cambia.
+
+  Solo queda el test 7, en test_reservas.py
+  (tests/integration/test_reservas.py): enviar el formulario de reserva con
+  errores de formato, por ejemplo un motivo de 2 caracteres. Se espera una
+  respuesta 200, el error junto al campo y ninguna reserva nueva en la tabla.
+  Cuando lo tengamos, la medición completa con pytest -m "not e2e" --cov=app
+  --cov-branch --cov-report=term-missing debería confirmar que ya no faltan las
+  líneas de los tests que hemos añadido.
+
+  ---
+
+  Resumen: en esta respuesta no he modificado ningún archivo. Los 9 casos nuevos
+  de test_admin.py pasan a la primera. Si quieres seguir, pídeme el test 7 para
+  test_reservas.py.
+
+> Ahora añade en tests/integration/test_reservas.py el 7 (formulario de reserva
+  con un motivo de 2 caracteres: 200, error junto al campo y la tabla de
+  reservas no cambia). No modifiques nada de app/ ni otros archivos. No
+  ejecutes comandos.
+
+  Searched for 2 patterns, read 2 files (ctrl+o to expand)
+
+● Update(tests\integration\test_reservas.py)
+  ⎿  Added 3 lines
+       8  - "Mis reservas" con sus tres secciones: próximas, pasadas y ca
+          nceladas.
+       9  - Cancelación por el socio con más de 24 h y con menos de 24 h.
+      10  - SEG-12: cancelar una reserva ajena devuelve 404.
+      11 +- Añadido tras medir la cobertura (paso 5 del plan, §8): alta c
+         +on un error                                                    
+      12 +  de formato del formulario (motivo de 2 caracteres, decisión 1
+         +7). El error                                                   
+      13 +  sale junto al campo y no se llama al servicio. Prioridad medi
+         +a.                                                             
+      14 
+      15  El plan no da ids a los flujos de RF-04, RF-06 y RF-07; aquí se
+           usan ids
+      16  con el requisito y, si procede, la regla (por ejemplo RF-04-RN-
+          01-solape).
+
+● Update(tests\integration\test_reservas.py)
+  ⎿  Added 6 lines
+      61  MSG_MAXIMO_RESERVAS = "Has alcanzado el máximo de 3 reservas ac
+          tivas"
+      62  MSG_ANTELACION_CANCELAR = "Solo se puede cancelar con 24 h de a
+          ntelación"
+      63 
+      64 +# Mensaje de ReservaForm para la longitud del motivo. La decisi
+         +ón 17 fija                                                     
+      65 +# el rango (3-200) pero no el texto, que se toma de app/forms.p
+         +y.                                                             
+      66 +MSG_MOTIVO_LONGITUD = "El motivo debe tener entre 3 y 200 carac
+         +teres."                                                        
+      67 +# Cabecera de la alerta con los errores de ReservaService (regl
+         +as RN).                                                        
+      68 +CABECERA_ERRORES_RN = "No se ha podido crear la reserva"       
+      69 
+      70 +                                                               
+      71  # -------------------------------------------------------------
+          ---------
+      72  # Funciones auxiliares
+      73  # -------------------------------------------------------------
+          ---------
+
+● Update(tests\integration\test_reservas.py)
+  ⎿  Added 39 lines
+      232      assert contar_reservas() == 3
+      233 
+      234 
+      235 +@pytest.mark.media                                            
+      236 +@pytest.mark.parametrize(                                     
+      237 +    ("motivo", "esperado"),                                   
+      238 +    [                                                         
+      239 +        pytest.param(                                         
+      240 +            "ab", MSG_MOTIVO_LONGITUD, id="RF-04-formulario-mo
+          +tivo-de-2"                                                    
+      241 +        ),                                                    
+      242 +    ],                                                        
+      243 +)                                                             
+      244 +def test_rf04_formulario_con_error_de_formato(                
+      245 +    client, horario, socio, sala, motivo, esperado            
+      246 +):                                                            
+      247 +    """RF-04 y decisión 17: un error de formato se muestra jun
+          +to al campo.                                                  
+      248 +                                                              
+      249 +    El resto de los datos es válido. El formulario se vuelve a
+          + mostrar                                                      
+      250 +    (200) con el campo motivo marcado como no válido, su mensa
+          +je debajo y                                                   
+      251 +    lo escrito conservado. No se llega a ReservaService (no ap
+          +arece la                                                      
+      252 +    alerta de reglas RN) y no se guarda ninguna reserva.      
+      253 +    """                                                       
+      254 +    dia = proximo_dia_semana(MARTES)                          
+      255 +    sala_id = sala.id                                         
+      256 +    login(client, EMAIL_SOCIO, PASSWORD_SOCIO)                
+      257 +                                                              
+      258 +    respuesta = client.post(                                  
+      259 +        ruta_nueva_reserva(sala_id),                          
+      260 +        data=datos_reserva(dia, "10:00", "11:00", motivo=motiv
+          +o),                                                           
+      261 +    )                                                         
+      262 +                                                              
+      263 +    assert respuesta.status_code == 200                       
+      264 +    pagina = respuesta.get_data(as_text=True)                 
+      265 +    assert f'<div class="invalid-feedback">{esperado}</div>' i
+          +n pagina                                                      
+      266 +    campo_motivo = re.search(r'<input[^>]*name="motivo"[^>]*>'
+          +, pagina)                                                     
+      267 +    assert campo_motivo is not None                           
+      268 +    assert "is-invalid" in campo_motivo.group(0)              
+      269 +    assert f'value="{motivo}"' in campo_motivo.group(0)       
+      270 +    assert CABECERA_ERRORES_RN not in pagina                  
+      271 +    assert contar_reservas() == 0                             
+      272 +                                                              
+      273 +                                                              
+      274  # ------------------------------------------------------------
+           ----------
+      275  # RF-06: "Mis reservas" (prioridad media)
+      276  # ------------------------------------------------------------
+           ----------
+
+● He añadido el test 7 a test_reservas.py (tests/integration/test_reservas.py),
+  justo después del test de RN-06. No lo he ejecutado ni he tocado app/ u otros
+  archivos.
+
+  Test: test_rf04_formulario_con_error_de_formato, con el id
+  RF-04-formulario-motivo-de-2 y prioridad media. Envía datos válidos (un martes
+  lejano de 10:00 a 11:00) salvo el motivo, que es "ab". Comprueba que:
+  - la respuesta es 200;
+  - el error sale junto al campo: aparece <div class="invalid-feedback">El
+    motivo debe tener entre 3 y 200 caracteres.</div> y el <input name="motivo">
+    lleva la clase is-invalid;
+  - se conserva lo escrito: el campo tiene value="ab";
+  - no se ha llegado a ReservaService: no aparece la alerta "No se ha podido
+    crear la reserva";
+  - la tabla de reservas sigue vacía.
+
+  Una diferencia con el resto del archivo: el docstring del módulo dice que los
+  mensajes salen de docs/diseno.md. La decisión 17 fija el rango del motivo
+  (3–200), pero no el texto del error, así que MSG_MOTIVO_LONGITUD está copiado
+  de forms.py:177 (app/forms.py#L177). Lo he dejado indicado en un comentario.
+
+  Con este test están ya todos los que aprobaste (1–8 y 11).
+
+  ---
+
+  Resumen: he añadido un test con un caso, solo en test_reservas.py. Ejecuta
+  pytest tests/integration/test_reservas.py -v y después la suite completa con
+  pytest -m "not e2e" --cov=app --cov-branch --cov-report=term-missing, para
+  confirmar que ya no faltan las líneas de los casos añadidos. Queda pendiente
+  actualizar plan_pruebas.md, en una petición aparte.
+
+> (.venv) PS F:\UNIR\GCDS_IA\reservasalas> pytest
+  tests/integration/test_reservas.py -v | Tee-Object
+  docs\evidencias_act2\pytest_T5-4.txt
+  ============================= test session starts
+  =============================
+  platform win32 -- Python 3.14.8, pytest-9.0.3, pluggy-1.7.0 --
+  F:\UNIR\GCDS_IA\reservasalas\.venv\Scripts\python.exe
+  cachedir: .pytest_cache
+  rootdir: F:\UNIR\GCDS_IA\reservasalas
+  configfile: pytest.ini
+  plugins: cov-7.1.0, playwright-0.10.0
+  collecting ... collected 8 items
+
+  tests/integration/test_reservas.py::test_rf04_crear_reserva_valida[RF-04-rese
+  rva-valida] PASSED [ 12%]
+  tests/integration/test_reservas.py::test_rf04_rn01_solape_por_la_ruta[RF-04-R
+  N-01-solape] PASSED [ 25%]
+  tests/integration/test_reservas.py::test_rf04_rn06_maximo_por_la_ruta[RF-04-R
+  N-06-maximo-3] PASSED [ 37%]
+  tests/integration/test_reservas.py::test_rf04_formulario_con_error_de_formato
+  [RF-04-formulario-motivo-de-2] PASSED [ 50%]
+  tests/integration/test_reservas.py::test_rf06_mis_reservas_por_secciones[RF-0
+  6-proximas-pasadas-canceladas] PASSED [ 62%]
+  tests/integration/test_reservas.py::test_rf07_cancelar_con_mas_de_24h[RF-07-c
+  ancelar-con-mas-de-24h] PASSED [ 75%]
+  tests/integration/test_reservas.py::test_rf07_cancelar_con_menos_de_24h[RF-07
+  -cancelar-con-menos-de-24h] PASSED [ 87%]
+  tests/integration/test_reservas.py::test_seg12_cancelar_reserva_ajena[SEG-12-
+  cancelar-reserva-ajena] PASSED [100%]
+
+  ============================== 8 passed in 2.41s
+  ==============================
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas>
+
+● Pasan los 8 tests de test_reservas.py (tests/integration/test_reservas.py),
+  incluido el nuevo RF-04-formulario-motivo-de-2. Así que un error de formato se
+  queda en el formulario: no llega al servicio y no guarda nada. La salida ha
+  quedado guardada en docs/evidencias_act2/pytest_T5-4.txt.
+
+  Con esto están añadidos y en verde todos los tests que aprobaste:
+
+  ┌──────────────────┬─────────────────────┬──────────────┐
+  │     Archivo      │        Tests        │ Casos nuevos │
+  ├──────────────────┼─────────────────────┼──────────────┤
+  │ test_auth.py     │ 1, 5 y 11           │ 5            │
+  ├──────────────────┼─────────────────────┼──────────────┤
+  │ test_admin.py    │ 2, 3, 4a, 4b, 6 y 8 │ 9            │
+  ├──────────────────┼─────────────────────┼──────────────┤
+  │ test_reservas.py │ 7                   │ 1            │
+  └──────────────────┴─────────────────────┴──────────────┘
+
+  Hasta ahora cada archivo se ha ejecutado por separado y sin medir la
+  cobertura. Falta la medición completa para cerrar el paso 5 del plan:
+
+  pytest -m "not e2e" --cov=app --cov-branch --cov-report=term-missing
+
+  Si todo va bien, en Missing ya no deberían aparecer:
+  - models.py:193 (app/models.py#L193)
+  - auth.py:35 (app/blueprints/auth.py#L35), auth.py:38->56
+    (app/blueprints/auth.py#L38) y auth.py:53 (app/blueprints/auth.py#L53)
+  - reservas.py:36->54 (app/blueprints/reservas.py#L36)
+  - admin.py (app/blueprints/admin.py): 157, 164, 217-218, 225->227, 228, 236 y
+    301-303
+
+  Sí deberían seguir las que decidimos no cubrir: admin.py 107-112, 137->143,
+  177, 196 y 214->222; salas.py 46->55 y 66; los __repr__ de models.py; y
+  __init__.py:36.
+
+  ---
+
+  Resumen: en esta respuesta no he modificado ningún archivo. Ejecuta el comando
+  de cobertura y pásame el informe para comprobar que solo faltan esas líneas.
+  Quedan pendientes dos peticiones aparte: actualizar plan_pruebas.md con los
+  casos nuevos y, si la confirmas, la eliminación del código sin uso de
+  admin.py.
+
+> Confirmo que elimines el código sin uso de app/blueprints/admin.py (el import
+  de render_template_string y PLANTILLA_EN_CONSTRUCCION). Modifica solo eso.
+  No ejecutes comandos.
+
+● Antes de borrar, compruebo que no se usan en ninguna parte del proyecto.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Solo aparecen en sus propias definiciones. Las elimino:
+
+● Update(app\blueprints\admin.py)
+  ⎿  Removed 1 line
+      14      flash,
+      15      redirect,
+      16      render_template,
+      17 -    render_template_string,                                    
+      17      request,
+      18      url_for,
+      19  )
+
+● Update(app\blueprints\admin.py)
+  ⎿  Removed 10 lines
+      31 
+      32  MENSAJE_NOMBRE_REPETIDO = "Ya existe una sala con ese nombre."
+      33 
+      34 -# Plantilla provisional mientras no existan las pantallas defin
+         -itivas.                                                        
+      35 -PLANTILLA_EN_CONSTRUCCION = """                                
+      36 -{% extends "base.html" %}                                      
+      37 -{% block title %}{{ titulo }} · ReservaSalas{% endblock %}     
+      38 -{% block content %}                                            
+      39 -<h1 class="h3">{{ titulo }}</h1>                               
+      40 -<p class="text-muted">En construcción</p>                      
+      41 -{% endblock %}                                                 
+      42 -"""                                                            
+      34 
+      44 -                                                               
+      35  def admin_requerido(vista):
+      36      """Decorador: devuelve 403 si el usuario no es administrado
+          r.
+      37 
+
+● He eliminado de admin.py (app/blueprints/admin.py) el código sin uso. No he
+  tocado nada más.
+
+  - El import: he quitado render_template_string de la lista que se importa de
+    flask.
+  - La plantilla provisional: he quitado la constante PLANTILLA_EN_CONSTRUCCION
+    y su comentario, que eran 10 líneas. Quedaban de cuando las pantallas del
+    admin todavía no estaban hechas.
+
+  Antes de borrar he buscado los dos nombres en todos los .py del proyecto,
+  incluidos tests/, seed.py y run.py. Solo aparecían en sus propias
+  definiciones, así que no se rompe ninguna referencia. El comportamiento de la
+  aplicación no cambia.
+
+  En el informe de cobertura, admin.py tendrá 1 sentencia menos (la asignación
+  de la constante). Las líneas que faltan aparecerán con otros números, porque
+  todo lo que va después del bloque borrado sube 11 líneas. Por ejemplo, la
+  carrera de IntegrityError pasará de 107-112 a 96-101.
+
+  ---
+
+  Resumen: he quitado un import y una constante sin uso, solo en
+  app/blueprints/admin.py. Para confirmar que nada depende de ellos, ejecuta la
+  suite completa con cobertura: pytest -m "not e2e" --cov=app --cov-branch
+  --cov-report=term-missing. Ten en cuenta que los números de línea de admin.py
+  en el informe se habrán desplazado.
+
+> Añade al .gitignore los archivos de cobertura (.coverage y htmlcov/), con un
+  comentario como el resto. Modifica solo .gitignore. No ejecutes comandos.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(.gitignore)
+  ⎿  Added 4 lines
+      14  # Caché de pytest
+      15  .pytest_cache/
+      16 
+      17 +# Cobertura de pytest-cov (datos e informe HTML)               
+      18 +.coverage                                                      
+      19 +htmlcov/                                                       
+      20 +                                                               
+      21  # Visual Studio Code
+      22  .vscode/
+      23 
+
+● He añadido a .gitignore un bloque para los archivos de cobertura, justo
+  después de la caché de pytest y con un comentario del mismo estilo que los
+  demás:
+
+  # Cobertura de pytest-cov (datos e informe HTML)
+  .coverage
+  htmlcov/
+
+  git status debería dejar de mostrar .coverage, que hasta ahora salía como
+  archivo sin seguimiento. htmlcov/ no aparecía, así que su regla es por si
+  vuelves a generar el informe HTML.
+
+  Las evidencias que guardas a mano siguen sin ignorarse, porque están en otras
+  rutas y se pueden subir: docs/evidencias_act2/cobertura.txt y las capturas de
+  capturas/act2/, incluida la del informe HTML.
+
+  ---
+
+  Resumen: he añadido dos reglas y su comentario, solo en .gitignore. Comprueba
+  con git status que .coverage ya no aparece y que las evidencias de
+  docs/evidencias_act2/ y capturas/act2/ siguen apareciendo para el commit.
+
+> Actualiza docs/plan_pruebas.md con los casos añadidos en este paso (los 15 de
+  test_auth.py, test_admin.py y test_reservas.py, con los ids que usan los
+  tests), en la sección de §5 que corresponda y en la matriz de trazabilidad y
+  la tabla de archivos de §6. Añade también una nota de que los mensajes de
+  cancelar_reserva, de los avisos del admin y del motivo no están en
+  docs/diseno.md y se tomaron del código. No toques nada más. No ejecutes
+  comandos.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Confirmé que ninguno de esos mensajes está en diseno.md. Ahora actualizaré el
+  plan: la nota de §5, las filas de §5.7, §5.11 y §5.12, una subsección §5.14 y
+  luego §6. · summary
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 7 lines
+      199 
+      200  Las horas de las pruebas unitarias se refieren a los días de §
+           4.3. "Mensaje" es el texto exacto de `docs/diseno.md` §5.1.
+      201 
+      202 +> **Casos añadidos tras medir la cobertura (paso 5 de §8).** S
+          +on 15 casos, repartidos en §5.7, §5.11, §5.12 y §5.14. Su ID e
+          +s el id de pytest que usa el test, que es descriptivo, en vez 
+          +de una numeración nueva (decisión del alumno). Entre paréntesi
+          +s se indican el archivo de test y la prioridad.               
+      203 +>                                                             
+      204 +> **Mensajes que no están en `docs/diseno.md`.** El diseño no 
+          +da el texto de estos mensajes, así que los tests los toman del
+          + código:                                                      
+      205 +> - **`ReservaService.cancelar_reserva`** (`app/services/reser
+          +va_service.py`): "Solo puedes cancelar tus propias reservas", 
+          +"La reserva ya está cancelada" y "No se puede cancelar una res
+          +erva que ya ha terminado" (RN07-06, RN07-07, RN07-10 y `RF-10-
+          +admin-no-cancela-*`).                                         
+      206 +> - **Avisos del listado de reservas del admin** (`app/bluepri
+          +nts/admin.py`): "La fecha no es válida; se muestra el día de h
+          +oy." y "La sala indicada no existe; se muestran todas." (§5.14
+          +).                                                            
+      207 +> - **Motivo de la reserva** (`app/forms.py`): "El motivo debe
+          + tener entre 3 y 200 caracteres." La decisión 17 solo fija el 
+          +rango (`RF-04-formulario-motivo-de-2`).                       
+      208 +                                                              
+      209  ### 5.1 RN-01: solapes (`tests/unit/test_rn_01_05.py`)
+      210 
+      211  Existe una reserva activa el martes de 10:00 a 11:00 en la sal
+           a.
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      288  | RN06-08 | Socio con 3, excluyendo una con `reserva_excluida_
+           id` | ✅ (decisión 8) |
+      289  | RN06-09 | Las reservas de **otro socio** no cuentan | ✅ |
+      290 
+      291 -### 5.7 RN-07: antelación y cancelación (`tests/unit/test_rn_0
+          -6_08.py` y `tests/unit/test_servicio.py`)                     
+      291 +### 5.7 RN-07: antelación y cancelación (`tests/unit/test_rn_0
+          +6_08.py`, `tests/unit/test_servicio.py` y `tests/integration/t
+          +est_admin.py`)                                                
+      292 
+      293  Reserva del socio el martes a las 15:00 (`AHORA` = lunes 15:00
+           ).
+      294 
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 2 lines
+      305  | RN07-09 | Admin cancela una reserva **en curso** | ✅ |
+      306  | RN07-10 | Admin cancela una reserva con `fin == AHORA` | ❌
+           "No se puede cancelar una reserva que ya ha terminado" |
+      307  | RN07-11 | Tras cancelar: `estado == "cancelada"`, `cancelada
+           _en == AHORA`, `cancelada_por_id` = quien cancela y la fila **
+           sigue en la BD** | ✅ |
+      308 +| `RF-10-admin-no-cancela-reserva-terminada` | El admin cancel
+          +a por la ruta una reserva que terminó hace 1 h (`test_admin.py
+          +`, alta) | ❌ "No se puede cancelar una reserva que ya ha term
+          +inado"; la reserva sigue activa y sin `cancelada_por_id` |    
+      309 +| `RF-10-admin-no-cancela-reserva-ya-cancelada` | El admin can
+          +cela por la ruta una reserva que ya canceló el socio (`test_ad
+          +min.py`, alta) | ❌ "La reserva ya está cancelada"; no cambian
+          + ni el estado ni `cancelada_por_id` |                         
+      310 
+      311  ### 5.8 RN-08: sala desactivada (`tests/unit/test_rn_06_08.py`
+            y `tests/integration/test_admin.py`)
+      312 
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 4 lines
+      359  | SEG-11 | POST sin token con CSRF **activado** (subclase de `
+           TestConfig` con `WTF_CSRF_ENABLED = True`) | Rechazado (400) |
+      360  | SEG-12 | Socio cancela por la ruta una reserva ajena | 404 (
+           no revela que existe) |
+      361  | **SEG-13** | **Regresión XSS (paso 9a-1):** el admin abre `/
+           admin/salas` con una sala cuyo nombre intenta romper el `confi
+           rm()` (detalle en §5.11.1) | El nombre sale escapado y no ejec
+           uta código. **Prioridad alta** |
+      362 +| `dec15-sesion-abierta-cuenta-desactivada-listado`, `dec15-se
+          +sion-abierta-cuenta-desactivada-mis-reservas` | Decisión 15: e
+          +l socio inicia sesión y después se desactiva su cuenta; pide e
+          +l listado de salas o "Mis reservas" (`test_auth.py`, alta) | R
+          +edirige (302) al login y la sesión queda cerrada |            
+      363 +| `RF-01-next-interno-mis-reservas` | Login con `next=/reserva
+          +s/mis-reservas` (`test_auth.py`, media) | Redirige a esa ruta 
+          +(la otra cara de SEG-07) |                                    
+      364 +| `RF-01-get-formulario-de-login` | `GET /login` sin sesión (`
+          +test_auth.py`, baja) | 200 con el formulario (campos `email` y
+          + `password`) |                                                
+      365 +| `RF-01-login-con-sesion-redirige-al-listado` | Usuario con s
+          +esión que entra en `/login` (`test_auth.py`, baja) | Redirige 
+          +(302) al listado de salas |                                   
+      366 
+      367  #### 5.11.1 Detalle de SEG-13
+      368 
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 3 lines
+      395  | FRM-05 | `LoginForm`: email sin `@`, email de 121 caracteres
+            | ❌ |
+      396  | FRM-06 | `_a_hora("09:30")` y `_a_hora(time(9, 30))` | `time
+           (9, 30)` |
+      397  | FRM-07 | Admin crea una sala con un nombre que ya existe con
+            otras mayúsculas | "Ya existe una sala con ese nombre." (en `
+           tests/integration/test_admin.py`) |
+      398 +| `FRM-07-editar-con-nombre-de-otra-sala` | Admin edita una sa
+          +la y le pone el nombre de otra con otras mayúsculas (`test_adm
+          +in.py`, media) | "Ya existe una sala con ese nombre." y la sal
+          +a conserva su nombre |                                        
+      399 +| `FRM-07-editar-conservando-su-propio-nombre` | Admin edita u
+          +na sala sin cambiarle el nombre (`test_admin.py`, media) | Se 
+          +guarda (302): la sala que se edita no cuenta como repetida |  
+      400 +| `RF-04-formulario-motivo-de-2` | Alta de reserva por la ruta
+          + con un motivo de 2 caracteres y el resto de datos válidos (`t
+          +est_reservas.py`, media) | 200; "El motivo debe tener entre 3 
+          +y 200 caracteres." junto al campo, que conserva lo escrito; no
+          + se llega al servicio y no se guarda ninguna reserva |        
+      401 
+      402  ### 5.13 Flujos de interfaz (`tests/e2e/test_flujos.py`, prior
+           idad baja)
+      403 
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 11 lines
+      407  | E2E-02 | El socio intenta reservar en una sala de aforo 2 co
+           n 5 asistentes | El formulario se vuelve a mostrar con "Supera
+            el aforo máximo (2)" y conserva lo escrito |
+      408  | E2E-03 | El admin inicia sesión → "Gestionar salas" → "Desac
+           tivar" → acepta el `confirm()` | El texto del diálogo cita la
+           sala, aparece el mensaje de desactivación y la sala figura com
+           o "Inactiva" |
+      409 
+      410 +### 5.14 Administración de salas y reservas (RF-08, RF-10) (`t
+          +ests/integration/test_admin.py`)                              
+      411 +                                                              
+      412 +Casos añadidos tras medir la cobertura. El listado de reservas
+          + se pide con un `?dia=` explícito, salvo en el caso del día no
+          + válido, que solo comprueba el aviso para no depender de la fe
+          +cha de hoy (§4.3).                                            
+      413 +                                                              
+      414 +| ID | Caso | Esperado |                                      
+      415 +|---|---|---|                                                 
+      416 +| `RF-08-editar-precarga-equipamiento` | El admin abre la edic
+          +ión de una sala que solo tiene Proyector (media) | La casilla 
+          +del Proyector sale marcada y la de la Pizarra no |            
+      417 +| `RF-10-admin-cancela-sin-filtro-de-sala` | El admin cancela 
+          +una reserva sin `sala_id` en el filtro (media) | Vuelve al lis
+          +tado solo con `dia` |                                         
+      418 +| `RF-10-listado-dia-no-valido` | `?dia=no-es-fecha` (baja) | 
+          +Aviso "La fecha no es válida; se muestra el día de hoy." |    
+      419 +| `RF-10-listado-sala-id-no-numerico`, `RF-10-listado-sala-ine
+          +xistente` | `sala_id=abc` o `sala_id=9999`, con un día explíci
+          +to (baja) | Aviso "La sala indicada no existe; se muestran tod
+          +as." y se ven las reservas de todas las salas |               
+      420 +                                                              
+      421  ---
+      422 
+      423  ## 6. Matriz de trazabilidad
+
+● Las filas de §5 suman 15 (2 + 5 + 3 + 5). Ahora actualizo la matriz de §6.1 y
+  la tabla de archivos de §6.2:
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      426 
+      427  | Requisito / regla | Prioridad | Unitarias | Integración | E2
+           E |
+      428  |---|---|---|---|---|
+      429 -| RF-01 Login y logout | Alta / media | `test_formularios_auth
+          -.py` | `test_auth.py` | `test_flujos.py` (como paso previo) | 
+      429 +| RF-01 Login y logout (y decisión 15: cuenta desactivada, tam
+          +bién con la sesión abierta) | Alta / media / baja | `test_form
+          +ularios_auth.py` | `test_auth.py` | `test_flujos.py` (como pas
+          +o previo) |                                                   
+      430  | RF-02 Listado y filtros | Baja | — | `test_salas.py` | — |
+      431  | RF-03 Ocupación | Media | `test_servicio.py` (`consultar_ocu
+           pacion`) | `test_salas.py` | `test_flujos.py` (E2E-01) |
+      432  | RF-04 Crear reserva | Media | `test_servicio.py` | `test_res
+           ervas.py` | `test_flujos.py` (E2E-01, E2E-02) |
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 2 lines, removed 2 lines
+      433  | RF-05 Validar con RN y mensajes | Alta | `test_rn_01_05.py`,
+            `test_rn_06_08.py`, `test_servicio.py` | `test_reservas.py` |
+            `test_flujos.py` (E2E-02) |
+      434  | RF-06 Mis reservas | Media | — | `test_reservas.py` | `test_
+           flujos.py` (E2E-01) |
+      435  | RF-07 Cancelar (socio) | Alta | `test_rn_06_08.py`, `test_se
+           rvicio.py` | `test_reservas.py` | — |
+      436 -| RF-08 Gestión de salas | Media | — | `test_admin.py` | `test
+          -_flujos.py` (E2E-03) |                                        
+      437 -| RF-10 Reservas (admin) | Media | `test_servicio.py` | `test_
+          -admin.py` | — |                                               
+      436 +| RF-08 Gestión de salas | Media | — | `test_admin.py` (inclui
+          +da la edición: precarga de equipamiento y nombre repetido) | `
+          +test_flujos.py` (E2E-03) |                                    
+      437 +| RF-10 Reservas (admin) | Alta / media / baja | `test_servici
+          +o.py` | `test_admin.py` (incluidas la cancelación rechazada y 
+          +el filtro no válido) | — |                                    
+      438  | RF-11 Modificar | Fuera de alcance | `test_rn_06_08.py` (sol
+           o RN07-05) | — | — |
+      439  | RN-01 Solapes | Alta | `test_rn_01_05.py` | `test_reservas.p
+           y` | — |
+      440  | RN-02 Horario | Alta | `test_rn_01_05.py` | — | — |
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      442  | RN-04 Pasado | Alta | `test_rn_01_05.py` | — | — |
+      443  | RN-05 Duración | Alta | `test_rn_01_05.py` | — | — |
+      444  | RN-06 Máximo 3 | Alta | `test_rn_06_08.py` | `test_reservas.
+           py` | — |
+      445 -| RN-07 24 h | Alta | `test_rn_06_08.py`, `test_servicio.py` |
+          - `test_reservas.py` | — |                                     
+      445 +| RN-07 24 h | Alta | `test_rn_06_08.py`, `test_servicio.py` |
+          + `test_reservas.py`, `test_admin.py` (`RF-10-admin-no-cancela-
+          +*`) | — |                                                     
+      446  | RN-08 Sala desactivada | Alta | `test_rn_06_08.py` | `test_a
+           dmin.py` | `test_flujos.py` (E2E-03) |
+      447  | RNF-05 Seguridad (roles, CSRF, redirección, XSS) | Alta / me
+           dia | `test_formularios_auth.py` | `test_auth.py`, `test_admin
+           .py`, `test_reservas.py` | — |
+      448  | Entorno (`TestConfig` en memoria) | Alta | `tests/test_entor
+           no.py` (T-ENT-01) | — | — |
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 2 lines, removed 2 lines
+      456  | `tests/test_entorno.py` | Configuración de pruebas (`TestCon
+           fig`) | T-ENT-01 |
+      457  | `tests/unit/test_servicio.py` | `crear_reserva`, `cancelar_r
+           eserva`, `consultar_ocupacion` y `ErrorReserva` | SRV-*, RN07-
+           06 a 11 |
+      458  | `tests/unit/test_formularios_auth.py` | Formularios y `_es_r
+           uta_interna` | FRM-01 a 06, SEG-05, SEG-06 |
+      459 -| `tests/integration/test_auth.py` | Login, logout, `next`, cu
+          -enta desactivada, CSRF activado | SEG-01, 03, 04, 07 a 11 |   
+      460 -| `tests/integration/test_reservas.py` | Alta por la ruta (con
+          - un caso de RN-01 y otro de RN-06), "Mis reservas", cancelació
+          -n del socio (a menos de 24 h, insertada en la BD), reserva aje
+          -na | SEG-12 y los flujos de RF-04, RF-06 y RF-07 |            
+      459 +| `tests/integration/test_auth.py` | Login, logout, `next` ext
+          +erno e interno, cuenta desactivada (al iniciar sesión y con la
+          + sesión abierta), página de login, CSRF activado | SEG-01, 03,
+          + 04, 07 a 11; `dec15-sesion-abierta-cuenta-desactivada-listado
+          +`, `dec15-sesion-abierta-cuenta-desactivada-mis-reservas`, `RF
+          +-01-next-interno-mis-reservas`, `RF-01-get-formulario-de-login
+          +`, `RF-01-login-con-sesion-redirige-al-listado` |             
+      460 +| `tests/integration/test_reservas.py` | Alta por la ruta (con
+          + un caso de RN-01, otro de RN-06 y un error de formato del for
+          +mulario), "Mis reservas", cancelación del socio (a menos de 24
+          + h, insertada en la BD), reserva ajena | SEG-12, los flujos de
+          + RF-04, RF-06 y RF-07, y `RF-04-formulario-motivo-de-2` |     
+      461  | `tests/integration/test_salas.py` | Listado y filtro Y, ocup
+           ación y privacidad, `?dia=` no válido | OCU-* |
+      462  | `tests/integration/test_admin.py` | 403 al socio, salas (alt
+           a, edición, nombre repetido, desactivar, reactivar), listado d
+           e reservas con filtro, cancelación por el admin, regresión XSS
+            | SEG-02, **SEG-13**, RN08-02, RN08-03, FRM-07 |
+      463  | `tests/e2e/test_flujos.py` | Tres flujos en el navegador | E
+           2E-01 a 03 |
+
+● Update(docs\plan_pruebas.md)
+  ⎿  Added 1 line, removed 1 line
+      459  | `tests/integration/test_auth.py` | Login, logout, `next` ext
+           erno e interno, cuenta desactivada (al iniciar sesión y con la
+            sesión abierta), página de login, CSRF activado | SEG-01, 03,
+            04, 07 a 11; `dec15-sesion-abierta-cuenta-desactivada-listado
+           `, `dec15-sesion-abierta-cuenta-desactivada-mis-reservas`, `RF
+           -01-next-interno-mis-reservas`, `RF-01-get-formulario-de-login
+           `, `RF-01-login-con-sesion-redirige-al-listado` |
+      460  | `tests/integration/test_reservas.py` | Alta por la ruta (con
+            un caso de RN-01, otro de RN-06 y un error de formato del for
+           mulario), "Mis reservas", cancelación del socio (a menos de 24
+            h, insertada en la BD), reserva ajena | SEG-12, los flujos de
+            RF-04, RF-06 y RF-07, y `RF-04-formulario-motivo-de-2` |
+      461  | `tests/integration/test_salas.py` | Listado y filtro Y, ocup
+           ación y privacidad, `?dia=` no válido | OCU-* |
+      462 -| `tests/integration/test_admin.py` | 403 al socio, salas (alt
+          -a, edición, nombre repetido, desactivar, reactivar), listado d
+          -e reservas con filtro, cancelación por el admin, regresión XSS
+          - | SEG-02, **SEG-13**, RN08-02, RN08-03, FRM-07 |             
+      462 +| `tests/integration/test_admin.py` | 403 al socio, salas (alt
+          +a, edición con precarga del equipamiento, nombre repetido al c
+          +rear y al editar, desactivar, reactivar), listado de reservas 
+          +con filtro (también no válido), cancelación por el admin (con 
+          +y sin filtro de sala, y rechazada si la reserva terminó o ya e
+          +staba cancelada), regresión XSS | SEG-02, **SEG-13**, RN08-02,
+          + RN08-03, FRM-07; `RF-10-admin-no-cancela-reserva-terminada`, 
+          +`RF-10-admin-no-cancela-reserva-ya-cancelada`, `RF-08-editar-p
+          +recarga-equipamiento`, `FRM-07-editar-con-nombre-de-otra-sala`
+          +, `FRM-07-editar-conservando-su-propio-nombre`, `RF-10-admin-c
+          +ancela-sin-filtro-de-sala`, `RF-10-listado-dia-no-valido`, `RF
+          +-10-listado-sala-id-no-numerico`, `RF-10-listado-sala-inexiste
+          +nte` |                                                        
+      463  | `tests/e2e/test_flujos.py` | Tres flujos en el navegador | E
+           2E-01 a 03 |
+      464 
+      465  ---
+
+● Ya está hecha la actualización del plan que tenía anotada como pendiente en mi
+  memoria del proyecto, así que actualizo esa nota:
+
+  Wrote 2 memories (ctrl+o to expand)
+
+● He actualizado plan_pruebas.md (docs/plan_pruebas.md) con los 15 casos nuevos,
+  con los mismos ids que usan los tests y con su archivo y prioridad entre
+  paréntesis. No he tocado ningún otro archivo del proyecto.
+
+  §5, introducción: he añadido dos notas.
+  - Una explica que los casos nuevos usan como ID el id de pytest, por decisión
+    tuya.
+  - La otra indica que estos mensajes no están en diseno.md y se tomaron del
+    código:
+    - los de cancelar_reserva ("Solo puedes cancelar tus propias reservas", "La
+      reserva ya está cancelada" y "No se puede cancelar una reserva que ya ha
+      terminado");
+    - los dos avisos del listado de reservas del admin;
+    - el del motivo de la reserva.
+
+  Casos en §5:
+
+  ┌─────────────┬───────┬───────────────────────────────────────────────────┐
+  │   Sección   │ Casos │                    Qué cambia                     │
+  ├─────────────┼───────┼───────────────────────────────────────────────────┤
+  │ §5.7 RN-07  │ 2     │ RF-10-admin-no-cancela-reserva-terminada y        │
+  │             │       │ …-ya-cancelada. El título añade test_admin.py     │
+  ├─────────────┼───────┼───────────────────────────────────────────────────┤
+  │ §5.11       │       │ Los dos dec15-…, RF-01-next-interno-mis-reservas, │
+  │ Seguridad   │ 5     │  RF-01-get-formulario-de-login y                  │
+  │             │       │ RF-01-login-con-sesion-redirige-al-listado        │
+  ├─────────────┼───────┼───────────────────────────────────────────────────┤
+  │ §5.12       │ 3     │ Los dos FRM-07-editar-… y                         │
+  │ Formularios │       │ RF-04-formulario-motivo-de-2                      │
+  ├─────────────┼───────┼───────────────────────────────────────────────────┤
+  │ §5.14,      │       │ RF-08-editar-precarga-equipamiento,               │
+  │ nueva       │ 5     │ RF-10-admin-cancela-sin-filtro-de-sala y los tres │
+  │             │       │  RF-10-listado-…                                  │
+  └─────────────┴───────┴───────────────────────────────────────────────────┘
+
+  §6.1 Matriz de trazabilidad:
+  - RF-01 menciona la decisión 15.
+  - RF-08 y RF-10 detallan los casos nuevos de test_admin.py.
+  - RN-07 añade test_admin.py en la columna de integración.
+  - Las prioridades de RF-01 y RF-10 pasan a abarcar alta, media y baja.
+
+  §6.2 Archivos de test: las filas de test_auth.py, test_reservas.py y
+  test_admin.py describen el contenido nuevo y enumeran los ids.
+
+  Decisión que tienes que revisar: he creado §5.14 porque ninguna sección de §5
+  cubría RF-10 por la ruta ni la edición de salas. La he puesto al final,
+  después de los E2E, para no renumerar las secciones que ya tenías. Si
+  prefieres que vaya en otra posición, dímelo.
+
+  En mi memoria del proyecto he dado por hecha la actualización del plan. El
+  criterio de los ids descriptivos sigue anotado.
+
+  ---
+
+  Resumen: solo he modificado docs/plan_pruebas.md: dos notas en §5, 15 filas
+  nuevas en §5 (con la subsección §5.14) y las filas de §6.1 y §6.2. Revisa la
+  vista previa de Markdown: las tablas tienen celdas largas con varios ids en
+  código, y conviene comprobar que se leen bien.
+
+> Acepto
+
+● Perfecto, el plan queda como está. Con los tests nuevos, la limpieza de
+  admin.py, .gitignore y el plan actualizado, solo falta la medición completa
+  para cerrar el paso 5:
+
+  pytest -m "not e2e" --cov=app --cov-branch --cov-report=term-missing
+
+  Pásame el informe y compruebo que en Missing solo quedan las líneas que
+  decidimos no cubrir. Recuerda que en admin.py los números de línea han
+  cambiado al borrar el código sin uso.
+
+  Si lo vas a subir, el commit incluye:
+  - los tres archivos de test;
+  - app/blueprints/admin.py;
+  - .gitignore;
+  - docs/plan_pruebas.md;
+  - las evidencias de docs/evidencias_act2/ y capturas/act2/;
+  - tu registro_prompts_act2.md.
+
+  ---
+
+  Resumen: en esta respuesta no he modificado ningún archivo. Queda pendiente
+  ejecutar la medición de cobertura con la suite completa y, si sale bien, hacer
+  el commit del paso 5. Después vendría el paso 6 del plan: las pruebas E2E con
+  Playwright.
+
+> (.venv) PS F:\UNIR\GCDS_IA\reservasalas> pytest --cov=app --cov-branch
+  --cov-report=term-missing --cov-report=html | Tee-Object
+  docs\evidencias_act2\cobertura_final.txt
+  ============================= test session starts
+  =============================
+  platform win32 -- Python 3.14.8, pytest-9.0.3, pluggy-1.7.0
+  rootdir: F:\UNIR\GCDS_IA\reservasalas
+  configfile: pytest.ini
+  testpaths: tests
+  plugins: cov-7.1.0, playwright-0.10.0
+  collected 172 items
+
+  tests\integration\test_admin.py ...........................              [
+  15%]
+  tests\integration\test_auth.py ...............                           [
+  24%]
+  tests\integration\test_reservas.py ........                              [
+  29%]
+  tests\integration\test_salas.py ................                         [
+  38%]
+  tests\test_entorno.py .                                                  [
+  38%]
+  tests\unit\test_formularios_auth.py ............................         [
+  55%]
+  tests\unit\test_rn_01_05.py ......................................       [
+  77%]
+  tests\unit\test_rn_06_08.py ..................                           [
+  87%]
+  tests\unit\test_servicio.py .....................
+  [100%]
+
+  =============================== tests coverage
+  ================================
+  _______________ coverage: platform win32, python 3.14.8-final-0
+  _______________
+
+  Name                              Stmts   Miss Branch BrPart  Cover   Missing
+  -----------------------------------------------------------------------------
+  app\__init__.py                      27      1      0      0    96%   36
+  app\blueprints\__init__.py            0      0      0      0   100%
+  app\blueprints\admin.py             145      6     34      4    94%   96-101,
+  126->132, 166, 185, 203->211
+  app\blueprints\auth.py               38      0     14      0   100%
+  app\blueprints\reservas.py           47      0      6      0   100%
+  app\blueprints\salas.py              63      1     18      2    96%   46->55,
+  66
+  app\config.py                        12      0      0      0   100%
+  app\extensions.py                     6      0      0      0   100%
+  app\forms.py                         55      0      8      0   100%
+  app\models.py                        82      5      2      0    94%   84,
+  106, 124, 161, 180
+  app\services\__init__.py              0      0      0      0   100%
+  app\services\reserva_service.py     113      0     52      0   100%
+  -----------------------------------------------------------------------------
+  TOTAL                               588     13    134      6    97%
+  Coverage HTML written to dir htmlcov
+  ============================ 172 passed in 26.40s
+  =============================
+  (.venv) PS F:\UNIR\GCDS_IA\reservasalas>
+  Ya ejecuté la medición completa después de eliminar el código sin uso (los
+  cambios posteriores, .gitignore y el plan, no afectan a la cobertura).
+  Resultado: 172 passed, 97 % en app/. Este es el informe: [pega la tabla,
+  desde Name hasta TOTAL]. Comprueba que en Missing solo quedan las líneas que
+  decidimos no cubrir. No modifiques archivos.
+
+● Lo he comprobado y en Missing solo quedan las líneas que decidimos no cubrir.
+  Ninguna de las que pretendíamos cubrir sigue sin cubrir.
+
+  ┌─────────────┬────────────┬───────────────────────────┬─────────────────┐
+  │   Archivo   │ Sigue en   │          Qué es           │     ¿Es lo      │
+  │             │  Missing   │                           │    previsto?    │
+  ├─────────────┼────────────┼───────────────────────────┼─────────────────┤
+  │             │            │ La carrera de             │ ✅ Descartado:  │
+  │ admin.py    │ 96-101     │ IntegrityError (antes     │ concurrencia    │
+  │             │            │ 107-112)                  │                 │
+  ├─────────────┼────────────┼───────────────────────────┼─────────────────┤
+  │ admin.py    │ 126->132   │ GET de "Nueva sala"       │ ✅ Descartado:  │
+  │             │            │ (antes 137->143)          │ test 10         │
+  ├─────────────┼────────────┼───────────────────────────┼─────────────────┤
+  │             │            │ Desactivar una sala ya    │                 │
+  │ admin.py    │ 166, 185   │ inactiva y reactivar una  │ ✅ Descartado:  │
+  │             │            │ ya activa (antes 177 y    │ test 12         │
+  │             │            │ 196)                      │                 │
+  ├─────────────┼────────────┼───────────────────────────┼─────────────────┤
+  │ admin.py    │ 203->211   │ Listado sin ?dia= (antes  │ ✅ Descartado:  │
+  │             │            │ 214->222)                 │ depende de hoy  │
+  ├─────────────┼────────────┼───────────────────────────┼─────────────────┤
+  │ salas.py    │ 46->55     │ Filtro de salas no válido │ ✅ Descartado:  │
+  │             │            │                           │ test 9          │
+  ├─────────────┼────────────┼───────────────────────────┼─────────────────┤
+  │ salas.py    │ 66         │ Detalle sin ?dia=         │ ✅ Descartado:  │
+  │             │            │                           │ depende de hoy  │
+  ├─────────────┼────────────┼───────────────────────────┼─────────────────┤
+  │             │ 84, 106,   │                           │                 │
+  │ models.py   │ 124, 161,  │ Los __repr__              │ ✅ Descartado   │
+  │             │ 180        │                           │                 │
+  ├─────────────┼────────────┼───────────────────────────┼─────────────────┤
+  │ __init__.py │ 36         │ Redirección de /          │ ✅ Descartado   │
+  └─────────────┴────────────┴───────────────────────────┴─────────────────┘
+
+  Los desplazamientos de línea en admin.py cuadran: todo baja 11 líneas, y el
+  archivo pasa de 146 a 145 sentencias por la constante eliminada.
+
+  Y lo que pretendíamos cubrir ya no aparece:
+  - models.py:193 (sesión de una cuenta desactivada).
+  - auth.py, ahora al 100 %.
+  - reservas.py, ahora al 100 %.
+  - En admin.py, las antiguas 157, 164, 217-218, 225->227, 228, 236 y 301-303.
+
+  Criterios de §7:
+  1. Tests de prioridad alta: ✅. Han pasado los 172, que incluyen todos los
+     marcados alta.
+  2. Cobertura con ramas: ✅. reserva_service.py tiene un 100 % (umbral: 90 %) y
+     app/ un 97 % (umbral: 80 %). Antes de este paso estaba en el 94 %.
+
+  Una precisión sobre el comando: lo ejecutaste sin -m "not e2e", que es lo que
+  pide §7. Ahora el resultado es el mismo porque todavía no hay tests E2E: los
+  172 recogidos son de entorno, unitarios y de integración. Cuando añadamos
+  tests/e2e/ en el paso 6, la medición oficial tendrá que llevar ese filtro.
+
+  ---
+
+  Resumen: no he modificado ningún archivo. La cobertura final cumple §7 y solo
+  faltan las líneas descartadas, con su motivo. Con esto se cierra el paso 5.
+  Puedes hacer el commit con docs/evidencias_act2/cobertura_final.txt como
+  evidencia; htmlcov/ ya está en .gitignore.
+
+> El filtro ya se aplica: pytest.ini tiene -m "not e2e" en addopts, como
+  configuramos en T1b
+
+  Read 1 file (ctrl+o to expand)
+
+● Tienes razón, me equivoqué. pytest.ini:32 (pytest.ini#L32) ya tiene -m "not
+  e2e" en addopts, así que ejecutar pytest sin argumentos ya hace la medición
+  oficial de §7. Tu comando era correcto y lo será también cuando existan los
+  tests de tests/e2e/. Debería haber leído pytest.ini antes de hacer la
+  advertencia.
+
+  Hay un detalle que conviene tener en cuenta para el paso 6, y que ya explica
+  el comentario de pytest.ini:24-26 (pytest.ini#L24-L26). Un -m escrito en la
+  línea de comandos sustituye al de addopts, porque pytest usa el último. Así
+  que:
+  - pytest -m e2e ejecuta solo los E2E;
+  - pytest -m alta ejecuta solo los de prioridad alta. Si en el futuro hubiera
+    un E2E marcado como alta, ese comando también lo incluiría. Según el plan,
+    los E2E son de prioridad baja, así que no debería ocurrir.
+
+  ---
+
+  Resumen: no he modificado ningún archivo. Mi advertencia anterior sobre -m
+  "not e2e" era incorrecta: la medición de cobertura_final.txt ya es la oficial
+  de §7, que se cumple con un 100 % en reserva_service.py y un 97 % en app/. El
+  paso 5 está cerrado y listo para el commit.

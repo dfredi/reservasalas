@@ -14,6 +14,10 @@ instance/
 # Caché de pytest
 .pytest_cache/
 
+# Cobertura de pytest-cov (datos e informe HTML)
+.coverage
+htmlcov/
+
 # Visual Studio Code
 .vscode/
 

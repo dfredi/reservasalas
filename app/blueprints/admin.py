@@ -14,7 +14,6 @@ from flask import (
     flash,
     redirect,
     render_template,
-    render_template_string,
     request,
     url_for,
 )
@@ -31,16 +30,6 @@ from app.services.reserva_service import ErrorReserva, ReservaService
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
 MENSAJE_NOMBRE_REPETIDO = "Ya existe una sala con ese nombre."
-
-# Plantilla provisional mientras no existan las pantallas definitivas.
-PLANTILLA_EN_CONSTRUCCION = """
-{% extends "base.html" %}
-{% block title %}{{ titulo }} · ReservaSalas{% endblock %}
-{% block content %}
-<h1 class="h3">{{ titulo }}</h1>
-<p class="text-muted">En construcción</p>
-{% endblock %}
-"""
 
 
 def admin_requerido(vista):

@@ -13,6 +13,13 @@ escriben aquí a partir del plan y no se importan de app/.
 Prioridades (plan, §2): SEG-01 (login_required) y SEG-10 (cuenta
 desactivada) son de autorización, prioridad alta. El resto (login, logout,
 redirección abierta y CSRF) son de prioridad media.
+
+Casos añadidos tras medir la cobertura (paso 5 del plan, §8):
+- Cuenta desactivada con la sesión ya abierta (decisión 15): la sesión se
+  pierde en la siguiente petición. Prioridad alta.
+- Login con un next interno válido: redirige a esa ruta. Prioridad media.
+- Formulario de login por GET y usuario con sesión que entra en /login.
+  Prioridad baja.
 """
 
 from urllib.parse import parse_qs, urlsplit
@@ -188,6 +195,30 @@ def test_seg07_next_externo_no_redirige_fuera(client, socio, siguiente):
 
 @pytest.mark.media
 @pytest.mark.parametrize(
+    "siguiente",
+    [pytest.param(RUTA_MIS_RESERVAS, id="RF-01-next-interno-mis-reservas")],
+)
+def test_rf01_next_interno_redirige_a_la_ruta(client, socio, siguiente):
+    """RF-01: con next a una ruta interna, tras el login redirige a ella.
+
+    Es la otra cara de SEG-07: el filtro contra la redirección abierta no
+    debe bloquear las rutas propias de la aplicación.
+    """
+    respuesta = client.post(
+        RUTA_LOGIN,
+        query_string={"next": siguiente},
+        data={"email": EMAIL_SOCIO, "password": PASSWORD_SOCIO},
+    )
+
+    assert respuesta.status_code == 302
+    destino = destino_de_redireccion(respuesta)
+    assert destino.netloc in ("", "localhost")
+    assert destino.path == siguiente
+    assert hay_sesion_iniciada(client)
+
+
+@pytest.mark.media
+@pytest.mark.parametrize(
     "email",
     [pytest.param("  ANA@Coworking.TEST ", id="SEG-08-mayusculas-y-espacios")],
 )
@@ -247,6 +278,76 @@ def test_seg10_cuenta_desactivada(client, inactivo, email, password):
     assert respuesta.status_code == 200
     assert MSG_CUENTA_DESACTIVADA in respuesta.get_data(as_text=True)
     assert not hay_sesion_iniciada(client)
+
+
+@pytest.mark.alta
+@pytest.mark.parametrize(
+    "ruta",
+    [
+        pytest.param(
+            RUTA_LISTADO_SALAS,
+            id="dec15-sesion-abierta-cuenta-desactivada-listado",
+        ),
+        pytest.param(
+            RUTA_MIS_RESERVAS,
+            id="dec15-sesion-abierta-cuenta-desactivada-mis-reservas",
+        ),
+    ],
+)
+def test_dec15_cuenta_desactivada_con_sesion_abierta(client, socio, ruta):
+    """Decisión 15: desactivar una cuenta cierra también su sesión abierta.
+
+    El socio inicia sesión y después se desactiva su cuenta en la BD. En la
+    siguiente petición, cargar_usuario devuelve None y la ruta protegida
+    redirige al login, igual que sin sesión (SEG-01).
+    """
+    login(client, EMAIL_SOCIO, PASSWORD_SOCIO)
+    assert hay_sesion_iniciada(client)
+
+    socio.activo = False
+    db.session.commit()
+
+    respuesta = client.get(ruta)
+
+    assert es_redireccion_al_login(respuesta)
+    assert not hay_sesion_iniciada(client)
+
+
+# ----------------------------------------------------------------------
+# RF-01: página de login (prioridad baja)
+# ----------------------------------------------------------------------
+
+
+@pytest.mark.baja
+@pytest.mark.parametrize(
+    "campos",
+    [pytest.param(("email", "password"), id="RF-01-get-formulario-de-login")],
+)
+def test_rf01_formulario_de_login(client, campos):
+    """RF-01: sin sesión, GET /login muestra el formulario de acceso."""
+    respuesta = client.get(RUTA_LOGIN)
+
+    assert respuesta.status_code == 200
+    pagina = respuesta.get_data(as_text=True)
+    assert "Iniciar sesión" in pagina
+    for campo in campos:
+        assert f'name="{campo}"' in pagina
+
+
+@pytest.mark.baja
+@pytest.mark.parametrize(
+    "metodo",
+    [pytest.param("GET", id="RF-01-login-con-sesion-redirige-al-listado")],
+)
+def test_rf01_login_con_sesion_redirige(client, socio, metodo):
+    """RF-01: un usuario con sesión que entra en /login va al listado."""
+    login(client, EMAIL_SOCIO, PASSWORD_SOCIO)
+
+    respuesta = client.open(RUTA_LOGIN, method=metodo)
+
+    assert respuesta.status_code == 302
+    assert destino_de_redireccion(respuesta).path == RUTA_LISTADO_SALAS
+    assert hay_sesion_iniciada(client)
 
 
 # ----------------------------------------------------------------------

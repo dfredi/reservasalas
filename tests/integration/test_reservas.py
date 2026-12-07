@@ -8,6 +8,9 @@ Siguen docs/plan_pruebas.md, §6.2 (fila de test_reservas.py) y SEG-12 de
 - "Mis reservas" con sus tres secciones: próximas, pasadas y canceladas.
 - Cancelación por el socio con más de 24 h y con menos de 24 h.
 - SEG-12: cancelar una reserva ajena devuelve 404.
+- Añadido tras medir la cobertura (paso 5 del plan, §8): alta con un error
+  de formato del formulario (motivo de 2 caracteres, decisión 17). El error
+  sale junto al campo y no se llama al servicio. Prioridad media.
 
 El plan no da ids a los flujos de RF-04, RF-06 y RF-07; aquí se usan ids
 con el requisito y, si procede, la regla (por ejemplo RF-04-RN-01-solape).
@@ -57,6 +60,12 @@ RUTA_MIS_RESERVAS = "/reservas/mis-reservas"
 MSG_SOLAPE = "La sala ya está reservada entre 10:00 y 11:00"
 MSG_MAXIMO_RESERVAS = "Has alcanzado el máximo de 3 reservas activas"
 MSG_ANTELACION_CANCELAR = "Solo se puede cancelar con 24 h de antelación"
+
+# Mensaje de ReservaForm para la longitud del motivo. La decisión 17 fija
+# el rango (3-200) pero no el texto, que se toma de app/forms.py.
+MSG_MOTIVO_LONGITUD = "El motivo debe tener entre 3 y 200 caracteres."
+# Cabecera de la alerta con los errores de ReservaService (reglas RN).
+CABECERA_ERRORES_RN = "No se ha podido crear la reserva"
 
 
 # ----------------------------------------------------------------------
@@ -221,6 +230,45 @@ def test_rf04_rn06_maximo_por_la_ruta(
     assert respuesta.status_code == 200
     assert esperado in respuesta.get_data(as_text=True)
     assert contar_reservas() == 3
+
+
+@pytest.mark.media
+@pytest.mark.parametrize(
+    ("motivo", "esperado"),
+    [
+        pytest.param(
+            "ab", MSG_MOTIVO_LONGITUD, id="RF-04-formulario-motivo-de-2"
+        ),
+    ],
+)
+def test_rf04_formulario_con_error_de_formato(
+    client, horario, socio, sala, motivo, esperado
+):
+    """RF-04 y decisión 17: un error de formato se muestra junto al campo.
+
+    El resto de los datos es válido. El formulario se vuelve a mostrar
+    (200) con el campo motivo marcado como no válido, su mensaje debajo y
+    lo escrito conservado. No se llega a ReservaService (no aparece la
+    alerta de reglas RN) y no se guarda ninguna reserva.
+    """
+    dia = proximo_dia_semana(MARTES)
+    sala_id = sala.id
+    login(client, EMAIL_SOCIO, PASSWORD_SOCIO)
+
+    respuesta = client.post(
+        ruta_nueva_reserva(sala_id),
+        data=datos_reserva(dia, "10:00", "11:00", motivo=motivo),
+    )
+
+    assert respuesta.status_code == 200
+    pagina = respuesta.get_data(as_text=True)
+    assert f'<div class="invalid-feedback">{esperado}</div>' in pagina
+    campo_motivo = re.search(r'<input[^>]*name="motivo"[^>]*>', pagina)
+    assert campo_motivo is not None
+    assert "is-invalid" in campo_motivo.group(0)
+    assert f'value="{motivo}"' in campo_motivo.group(0)
+    assert CABECERA_ERRORES_RN not in pagina
+    assert contar_reservas() == 0
 
 
 # ----------------------------------------------------------------------

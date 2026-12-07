@@ -199,6 +199,13 @@ pytest -m e2e
 
 Las horas de las pruebas unitarias se refieren a los días de §4.3. "Mensaje" es el texto exacto de `docs/diseno.md` §5.1.
 
+> **Casos añadidos tras medir la cobertura (paso 5 de §8).** Son 15 casos, repartidos en §5.7, §5.11, §5.12 y §5.14. Su ID es el id de pytest que usa el test, que es descriptivo, en vez de una numeración nueva (decisión del alumno). Entre paréntesis se indican el archivo de test y la prioridad.
+>
+> **Mensajes que no están en `docs/diseno.md`.** El diseño no da el texto de estos mensajes, así que los tests los toman del código:
+> - **`ReservaService.cancelar_reserva`** (`app/services/reserva_service.py`): "Solo puedes cancelar tus propias reservas", "La reserva ya está cancelada" y "No se puede cancelar una reserva que ya ha terminado" (RN07-06, RN07-07, RN07-10 y `RF-10-admin-no-cancela-*`).
+> - **Avisos del listado de reservas del admin** (`app/blueprints/admin.py`): "La fecha no es válida; se muestra el día de hoy." y "La sala indicada no existe; se muestran todas." (§5.14).
+> - **Motivo de la reserva** (`app/forms.py`): "El motivo debe tener entre 3 y 200 caracteres." La decisión 17 solo fija el rango (`RF-04-formulario-motivo-de-2`).
+
 ### 5.1 RN-01: solapes (`tests/unit/test_rn_01_05.py`)
 
 Existe una reserva activa el martes de 10:00 a 11:00 en la sala.
@@ -281,7 +288,7 @@ Sala de aforo 6.
 | RN06-08 | Socio con 3, excluyendo una con `reserva_excluida_id` | ✅ (decisión 8) |
 | RN06-09 | Las reservas de **otro socio** no cuentan | ✅ |
 
-### 5.7 RN-07: antelación y cancelación (`tests/unit/test_rn_06_08.py` y `tests/unit/test_servicio.py`)
+### 5.7 RN-07: antelación y cancelación (`tests/unit/test_rn_06_08.py`, `tests/unit/test_servicio.py` y `tests/integration/test_admin.py`)
 
 Reserva del socio el martes a las 15:00 (`AHORA` = lunes 15:00).
 
@@ -298,6 +305,8 @@ Reserva del socio el martes a las 15:00 (`AHORA` = lunes 15:00).
 | RN07-09 | Admin cancela una reserva **en curso** | ✅ |
 | RN07-10 | Admin cancela una reserva con `fin == AHORA` | ❌ "No se puede cancelar una reserva que ya ha terminado" |
 | RN07-11 | Tras cancelar: `estado == "cancelada"`, `cancelada_en == AHORA`, `cancelada_por_id` = quien cancela y la fila **sigue en la BD** | ✅ |
+| `RF-10-admin-no-cancela-reserva-terminada` | El admin cancela por la ruta una reserva que terminó hace 1 h (`test_admin.py`, alta) | ❌ "No se puede cancelar una reserva que ya ha terminado"; la reserva sigue activa y sin `cancelada_por_id` |
+| `RF-10-admin-no-cancela-reserva-ya-cancelada` | El admin cancela por la ruta una reserva que ya canceló el socio (`test_admin.py`, alta) | ❌ "La reserva ya está cancelada"; no cambian ni el estado ni `cancelada_por_id` |
 
 ### 5.8 RN-08: sala desactivada (`tests/unit/test_rn_06_08.py` y `tests/integration/test_admin.py`)
 
@@ -350,6 +359,10 @@ Reserva del socio el martes a las 15:00 (`AHORA` = lunes 15:00).
 | SEG-11 | POST sin token con CSRF **activado** (subclase de `TestConfig` con `WTF_CSRF_ENABLED = True`) | Rechazado (400) |
 | SEG-12 | Socio cancela por la ruta una reserva ajena | 404 (no revela que existe) |
 | **SEG-13** | **Regresión XSS (paso 9a-1):** el admin abre `/admin/salas` con una sala cuyo nombre intenta romper el `confirm()` (detalle en §5.11.1) | El nombre sale escapado y no ejecuta código. **Prioridad alta** |
+| `dec15-sesion-abierta-cuenta-desactivada-listado`, `dec15-sesion-abierta-cuenta-desactivada-mis-reservas` | Decisión 15: el socio inicia sesión y después se desactiva su cuenta; pide el listado de salas o "Mis reservas" (`test_auth.py`, alta) | Redirige (302) al login y la sesión queda cerrada |
+| `RF-01-next-interno-mis-reservas` | Login con `next=/reservas/mis-reservas` (`test_auth.py`, media) | Redirige a esa ruta (la otra cara de SEG-07) |
+| `RF-01-get-formulario-de-login` | `GET /login` sin sesión (`test_auth.py`, baja) | 200 con el formulario (campos `email` y `password`) |
+| `RF-01-login-con-sesion-redirige-al-listado` | Usuario con sesión que entra en `/login` (`test_auth.py`, baja) | Redirige (302) al listado de salas |
 
 #### 5.11.1 Detalle de SEG-13
 
@@ -382,6 +395,9 @@ La comprobación se hace sobre el texto de la respuesta (`respuesta.get_data(as_
 | FRM-05 | `LoginForm`: email sin `@`, email de 121 caracteres | ❌ |
 | FRM-06 | `_a_hora("09:30")` y `_a_hora(time(9, 30))` | `time(9, 30)` |
 | FRM-07 | Admin crea una sala con un nombre que ya existe con otras mayúsculas | "Ya existe una sala con ese nombre." (en `tests/integration/test_admin.py`) |
+| `FRM-07-editar-con-nombre-de-otra-sala` | Admin edita una sala y le pone el nombre de otra con otras mayúsculas (`test_admin.py`, media) | "Ya existe una sala con ese nombre." y la sala conserva su nombre |
+| `FRM-07-editar-conservando-su-propio-nombre` | Admin edita una sala sin cambiarle el nombre (`test_admin.py`, media) | Se guarda (302): la sala que se edita no cuenta como repetida |
+| `RF-04-formulario-motivo-de-2` | Alta de reserva por la ruta con un motivo de 2 caracteres y el resto de datos válidos (`test_reservas.py`, media) | 200; "El motivo debe tener entre 3 y 200 caracteres." junto al campo, que conserva lo escrito; no se llega al servicio y no se guarda ninguna reserva |
 
 ### 5.13 Flujos de interfaz (`tests/e2e/test_flujos.py`, prioridad baja)
 
@@ -391,6 +407,17 @@ La comprobación se hace sobre el texto de la respuesta (`respuesta.get_data(as_
 | E2E-02 | El socio intenta reservar en una sala de aforo 2 con 5 asistentes | El formulario se vuelve a mostrar con "Supera el aforo máximo (2)" y conserva lo escrito |
 | E2E-03 | El admin inicia sesión → "Gestionar salas" → "Desactivar" → acepta el `confirm()` | El texto del diálogo cita la sala, aparece el mensaje de desactivación y la sala figura como "Inactiva" |
 
+### 5.14 Administración de salas y reservas (RF-08, RF-10) (`tests/integration/test_admin.py`)
+
+Casos añadidos tras medir la cobertura. El listado de reservas se pide con un `?dia=` explícito, salvo en el caso del día no válido, que solo comprueba el aviso para no depender de la fecha de hoy (§4.3).
+
+| ID | Caso | Esperado |
+|---|---|---|
+| `RF-08-editar-precarga-equipamiento` | El admin abre la edición de una sala que solo tiene Proyector (media) | La casilla del Proyector sale marcada y la de la Pizarra no |
+| `RF-10-admin-cancela-sin-filtro-de-sala` | El admin cancela una reserva sin `sala_id` en el filtro (media) | Vuelve al listado solo con `dia` |
+| `RF-10-listado-dia-no-valido` | `?dia=no-es-fecha` (baja) | Aviso "La fecha no es válida; se muestra el día de hoy." |
+| `RF-10-listado-sala-id-no-numerico`, `RF-10-listado-sala-inexistente` | `sala_id=abc` o `sala_id=9999`, con un día explícito (baja) | Aviso "La sala indicada no existe; se muestran todas." y se ven las reservas de todas las salas |
+
 ---
 
 ## 6. Matriz de trazabilidad
@@ -399,15 +426,15 @@ La comprobación se hace sobre el texto de la respuesta (`respuesta.get_data(as_
 
 | Requisito / regla | Prioridad | Unitarias | Integración | E2E |
 |---|---|---|---|---|
-| RF-01 Login y logout | Alta / media | `test_formularios_auth.py` | `test_auth.py` | `test_flujos.py` (como paso previo) |
+| RF-01 Login y logout (y decisión 15: cuenta desactivada, también con la sesión abierta) | Alta / media / baja | `test_formularios_auth.py` | `test_auth.py` | `test_flujos.py` (como paso previo) |
 | RF-02 Listado y filtros | Baja | — | `test_salas.py` | — |
 | RF-03 Ocupación | Media | `test_servicio.py` (`consultar_ocupacion`) | `test_salas.py` | `test_flujos.py` (E2E-01) |
 | RF-04 Crear reserva | Media | `test_servicio.py` | `test_reservas.py` | `test_flujos.py` (E2E-01, E2E-02) |
 | RF-05 Validar con RN y mensajes | Alta | `test_rn_01_05.py`, `test_rn_06_08.py`, `test_servicio.py` | `test_reservas.py` | `test_flujos.py` (E2E-02) |
 | RF-06 Mis reservas | Media | — | `test_reservas.py` | `test_flujos.py` (E2E-01) |
 | RF-07 Cancelar (socio) | Alta | `test_rn_06_08.py`, `test_servicio.py` | `test_reservas.py` | — |
-| RF-08 Gestión de salas | Media | — | `test_admin.py` | `test_flujos.py` (E2E-03) |
-| RF-10 Reservas (admin) | Media | `test_servicio.py` | `test_admin.py` | — |
+| RF-08 Gestión de salas | Media | — | `test_admin.py` (incluida la edición: precarga de equipamiento y nombre repetido) | `test_flujos.py` (E2E-03) |
+| RF-10 Reservas (admin) | Alta / media / baja | `test_servicio.py` | `test_admin.py` (incluidas la cancelación rechazada y el filtro no válido) | — |
 | RF-11 Modificar | Fuera de alcance | `test_rn_06_08.py` (solo RN07-05) | — | — |
 | RN-01 Solapes | Alta | `test_rn_01_05.py` | `test_reservas.py` | — |
 | RN-02 Horario | Alta | `test_rn_01_05.py` | — | — |
@@ -415,7 +442,7 @@ La comprobación se hace sobre el texto de la respuesta (`respuesta.get_data(as_
 | RN-04 Pasado | Alta | `test_rn_01_05.py` | — | — |
 | RN-05 Duración | Alta | `test_rn_01_05.py` | — | — |
 | RN-06 Máximo 3 | Alta | `test_rn_06_08.py` | `test_reservas.py` | — |
-| RN-07 24 h | Alta | `test_rn_06_08.py`, `test_servicio.py` | `test_reservas.py` | — |
+| RN-07 24 h | Alta | `test_rn_06_08.py`, `test_servicio.py` | `test_reservas.py`, `test_admin.py` (`RF-10-admin-no-cancela-*`) | — |
 | RN-08 Sala desactivada | Alta | `test_rn_06_08.py` | `test_admin.py` | `test_flujos.py` (E2E-03) |
 | RNF-05 Seguridad (roles, CSRF, redirección, XSS) | Alta / media | `test_formularios_auth.py` | `test_auth.py`, `test_admin.py`, `test_reservas.py` | — |
 | Entorno (`TestConfig` en memoria) | Alta | `tests/test_entorno.py` (T-ENT-01) | — | — |
@@ -429,10 +456,10 @@ La comprobación se hace sobre el texto de la respuesta (`respuesta.get_data(as_
 | `tests/test_entorno.py` | Configuración de pruebas (`TestConfig`) | T-ENT-01 |
 | `tests/unit/test_servicio.py` | `crear_reserva`, `cancelar_reserva`, `consultar_ocupacion` y `ErrorReserva` | SRV-*, RN07-06 a 11 |
 | `tests/unit/test_formularios_auth.py` | Formularios y `_es_ruta_interna` | FRM-01 a 06, SEG-05, SEG-06 |
-| `tests/integration/test_auth.py` | Login, logout, `next`, cuenta desactivada, CSRF activado | SEG-01, 03, 04, 07 a 11 |
-| `tests/integration/test_reservas.py` | Alta por la ruta (con un caso de RN-01 y otro de RN-06), "Mis reservas", cancelación del socio (a menos de 24 h, insertada en la BD), reserva ajena | SEG-12 y los flujos de RF-04, RF-06 y RF-07 |
+| `tests/integration/test_auth.py` | Login, logout, `next` externo e interno, cuenta desactivada (al iniciar sesión y con la sesión abierta), página de login, CSRF activado | SEG-01, 03, 04, 07 a 11; `dec15-sesion-abierta-cuenta-desactivada-listado`, `dec15-sesion-abierta-cuenta-desactivada-mis-reservas`, `RF-01-next-interno-mis-reservas`, `RF-01-get-formulario-de-login`, `RF-01-login-con-sesion-redirige-al-listado` |
+| `tests/integration/test_reservas.py` | Alta por la ruta (con un caso de RN-01, otro de RN-06 y un error de formato del formulario), "Mis reservas", cancelación del socio (a menos de 24 h, insertada en la BD), reserva ajena | SEG-12, los flujos de RF-04, RF-06 y RF-07, y `RF-04-formulario-motivo-de-2` |
 | `tests/integration/test_salas.py` | Listado y filtro Y, ocupación y privacidad, `?dia=` no válido | OCU-* |
-| `tests/integration/test_admin.py` | 403 al socio, salas (alta, edición, nombre repetido, desactivar, reactivar), listado de reservas con filtro, cancelación por el admin, regresión XSS | SEG-02, **SEG-13**, RN08-02, RN08-03, FRM-07 |
+| `tests/integration/test_admin.py` | 403 al socio, salas (alta, edición con precarga del equipamiento, nombre repetido al crear y al editar, desactivar, reactivar), listado de reservas con filtro (también no válido), cancelación por el admin (con y sin filtro de sala, y rechazada si la reserva terminó o ya estaba cancelada), regresión XSS | SEG-02, **SEG-13**, RN08-02, RN08-03, FRM-07; `RF-10-admin-no-cancela-reserva-terminada`, `RF-10-admin-no-cancela-reserva-ya-cancelada`, `RF-08-editar-precarga-equipamiento`, `FRM-07-editar-con-nombre-de-otra-sala`, `FRM-07-editar-conservando-su-propio-nombre`, `RF-10-admin-cancela-sin-filtro-de-sala`, `RF-10-listado-dia-no-valido`, `RF-10-listado-sala-id-no-numerico`, `RF-10-listado-sala-inexistente` |
 | `tests/e2e/test_flujos.py` | Tres flujos en el navegador | E2E-01 a 03 |
 
 ---
